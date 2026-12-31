@@ -1,19 +1,16 @@
-.game-start,.toss,.snow-hud,.snow-note{position:absolute;z-index:6;font-family:Jua,sans-serif}
+.game-start,.toss{position:absolute;z-index:6;font-family:Jua,sans-serif}
 .game-start{left:50%;bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 8px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:14px 22px;border-radius:40px;background:var(--crimson);color:#fff;font-size:20px;white-space:nowrap;box-shadow:0 4px 0 #962438,0 8px 20px #080b2366}
 .game-start:active{transform:translateX(-50%) scale(.96)}
 .game-start svg{width:19px;height:19px;fill:currentColor}
 .plaza kbd{font:600 13px Fredoka}
 .game-start kbd,.toss kbd{padding:2px 8px;border-radius:7px;background:#fff3}
-.toss{right:2.3vw;bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 122px);width:104px;height:104px;border-radius:50%;background:var(--milk);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:21px;box-shadow:0 4px 0 #2e27466b,0 8px 20px #1f1a4355;overflow:hidden;touch-action:none}
-.toss span,.toss kbd{position:relative}
+.toss{right:2.3vw;bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 122px);width:92px;height:92px;border-radius:50%;background:var(--milk);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:15px;box-shadow:0 4px 0 #2e27466b,0 8px 20px #1f1a4355;overflow:hidden;touch-action:none}
+.toss span,.toss kbd,.toss svg{position:relative}
+.toss svg{width:27px;height:27px}
+.toss kbd{font-size:11px;padding:1px 7px}
 .toss kbd{background:#212d481f}
 .toss i{position:absolute;inset:0;background:#8fb6e8;transform:scaleY(0);transform-origin:bottom;animation:refill linear}
 @keyframes refill{from{transform:scaleY(1)}to{transform:scaleY(0)}}
-.snow-hud{left:50%;top:calc(max(3.1vh,env(safe-area-inset-top)) + 118px);transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:9px 12px 9px 22px;border-radius:32px;background:#0d1935e6;color:#fff;font-size:16px;white-space:nowrap}
-.snow-hud b{font:600 22px Fredoka;color:var(--gold)}
-.snow-hud button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#ffffff24}
-.snow-hud button svg{width:18px}
-.snow-note{left:50%;top:calc(max(3.1vh,env(safe-area-inset-top)) + 184px);transform:translateX(-50%);font-size:22px;color:#fff;text-shadow:0 2px 6px #060f2b,0 0 12px #060f2b;pointer-events:none;white-space:nowrap;animation:fade 1.8s ease forwards}
 @keyframes fade{0%,65%{opacity:1}to{opacity:0}}
 .paper.game{touch-action:manipulation;user-select:none}
 .game-score{display:grid;gap:10px;font:400 18px Jua}
@@ -41,6 +38,5 @@
 .game-result strong small{font:400 25px Jua;margin-left:5px;color:var(--ink)}
 .game .plain svg{width:21px;height:21px}
 @media(pointer:coarse){.plaza .game-start kbd,.plaza .toss kbd,.plaza .mold kbd{display:none}}
-@media(pointer:coarse),(max-width:880px){.game-start{bottom:calc(env(safe-area-inset-bottom) + 146px);left:auto;right:4vw;transform:none;font-size:18px}.game-start:active{transform:scale(.96)}.toss{right:5vw}}
-@media(max-width:720px){.snow-hud{top:calc(env(safe-area-inset-top) + 172px);gap:13px;font-size:14px}.snow-note{top:calc(env(safe-area-inset-top) + 230px);font-size:19px}}
-@media(max-height:540px) and (orientation:landscape){.snow-hud{top:86px}.snow-note{top:140px}.toss{bottom:104px;width:82px;height:82px;font-size:18px}.game-start{bottom:112px}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}
+@media(pointer:coarse),(max-width:880px){.game-start{bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 226px);left:auto;right:4vw;transform:none;font-size:18px}.game-start:active{transform:scale(.96)}.toss{right:5vw}}
+@media(max-height:540px) and (orientation:landscape){.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}

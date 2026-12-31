@@ -14,11 +14,9 @@ export function stageOf(b:Bun,now:number):Stage{
  return t<b.burnt?'burnt':'gone'
 }
 
-export const roundTime=60
-export const cooldown=800
-export const flight=.95
-export type Throw={id:string;from:string;name:string;x:number;z:number;a:number;at:number}
-export type Hit={id:string;by:string;to:string;name:string;x:number;z:number}
+export const releaseAt=.5,cooldown=1100,flight=.95
+export type Throw={id:string;from:string;x:number;z:number;a:number;at:number}
+export type Hit={id:string;by:string;to:string;x:number;z:number}
 export const ballAt=(b:Pick<Throw,'x'|'z'|'a'>,t:number)=>({
  x:b.x+Math.sin(b.a)*13*t,z:b.z+Math.cos(b.a)*13*t,y:1.25+2.6*t-4.5*t*t
 })

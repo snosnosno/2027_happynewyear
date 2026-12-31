@@ -23,7 +23,7 @@ export function createSigns(scene:T.Scene,blocked:(x:number,z:number)=>boolean){
    draw()
    void document.fonts.load('58px Jua',s.name).then(()=>{if(alive)draw()}).catch(()=>{})
    const mat=new T.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false})
-   const sprite=new T.Sprite(mat);sprite.scale.set(2.5,.7,1);sprite.position.set(x,3,z)
+   const sprite=new T.Sprite(mat);sprite.scale.set(2.05,.577,1);sprite.position.set(x,3,z)
    const ring=new T.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;ring.position.set(x,.06,z)
    group.add(sprite,ring)
    return {sprite,ring,mat,map}

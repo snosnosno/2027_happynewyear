@@ -1,5 +1,6 @@
 import { Figure, puppet } from './avatarModel'
 import type { Point } from './avatarModel'
+import { poser } from './poses'
 
 type Look={body:number,hat:number,coat:number,face:number}
 const cream=0xffefd1, snow=0xfffaf3, ink=0x291927, gold=0xffbd37, red=0xd21932, wine=0x921528
@@ -461,12 +462,16 @@ export function createAvatar(input:Look,simple=false){
     [1,-ax,.696,0], [1,ax,.696,0], [0,-.157,.315,0], [0,.157,.315,0], [1,0,.407,-.278]
   ])
   const phase=(look.body*47+look.coat*23+look.hat*17+look.face*7)%.89*8
-  const update=(time:number,walking:boolean,waving:boolean)=>{
+  const poses=poser(body,bones,simple)
+  const update=(time:number,walking:boolean,act:number)=>{
+    const waving=act===1
+    poses.rest()
     const step=walking?Math.sin(time*11+phase):0
     const idle=Math.sin(time*2.56+phase)
     if(simple){
       body.position.y=.059*Math.abs(step)+.007*(idle+1)
       body.rotation.z=step*.071+(waving?.11*Math.sin(time*14):0)
+      poses.apply(act,time)
       return
     }
     body.position.y=Math.abs(step)*.041
@@ -485,6 +490,7 @@ export function createAvatar(input:Look,simple=false){
     bones[6].rotation.x=-step*.732
     bones[7].rotation.x=step*.732
     bones[8].rotation.y=.36*Math.sin(time*5.8+phase)
+    poses.apply(act,time)
   }
   return {root,update,dispose}
 }

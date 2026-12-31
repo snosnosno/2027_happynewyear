@@ -1,9 +1,8 @@
 import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
-import {inArena} from '../src/games/spots.js'
 import type {Hit,Throw} from '../src/games/rules.js'
-import {packPlayer,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
+import {packPlayer,readAction,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 type Guest=Position & Profile & {id:string,team:string,follow:boolean}
 type Chat=Message & {team:string,x:number,z:number}
@@ -154,7 +153,8 @@ function profile(p:Profile):Profile{
 function pos(p:Position){
  const x=norm(p.x),z=norm(p.z)
  if(Math.max(Math.abs(x),Math.abs(z))>36)return {}
- return {x,z,h:Math.min(2,Math.max(0,norm(p.h))),a:norm(p.a)%6.2832,wave:p.wave===true}
+ const act=readAction(p)
+ return {x,z,h:Math.min(2,Math.max(0,norm(p.h))),a:norm(p.a)%6.2832,wave:act===1,act}
 }
 const viewLimit=48
 // Reuse bounded top-k scratch storage. Only squared distances are compared.
@@ -263,16 +263,16 @@ wss.on('connection',(ws:WebSocket)=>{
     pending.push(event);deliver(event)
     lastSync=0
   }
-  if(m.t==='toss'&&Number.isSafeInteger(m.n)&&m.n>0&&now-p.toss>=650&&inArena(p.who)){
+  if(m.t==='toss'&&Number.isSafeInteger(m.n)&&m.n>0&&now-p.toss>=850){
     p.toss=now
-    const {id:from,name,x,z}=p.who,id=from+':'+m.n
-    shareSnow({id,at:now,snow:'throw',body:{id,from,name,x,z,a:norm(m.a)%6.2832,at:now}})
+    const {id:from,x,z}=p.who,id=from+':'+m.n
+    shareSnow({id,at:now,snow:'throw',body:{id,from,x,z,a:norm(m.a)%6.2832,at:now}})
   }
-  if(m.t==='hit'&&typeof m.id==='string'&&inArena(p.who)){
+  if(m.t==='hit'&&typeof m.id==='string'){
     const ball=throws.get(m.id)
     if(ball&&!ball.used&&ball.from!==p.who.id&&now-ball.at<2500){
-      const {id:to,name,x,z}=p.who
-      shareSnow({id:'hit:'+m.id,at:now,snow:'hit',body:{id:m.id,by:ball.from,to,name,x,z}})
+      const {id:to,x,z}=p.who
+      shareSnow({id:'hit:'+m.id,at:now,snow:'hit',body:{id:m.id,by:ball.from,to,x,z}})
     }
   }
   if(m.t==='report'&&p.delivered.has(m.id)&&now-p.report>=5000){

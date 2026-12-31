@@ -1,11 +1,10 @@
-import {useCallback,useEffect,useRef,useState,type RefObject} from 'react'
-import {Megaphone,Play,RotateCcw,X} from 'lucide-react'
+import {useEffect,useRef,useState,type RefObject} from 'react'
+import {Megaphone,Play,RotateCcw,Snowflake,X} from 'lucide-react'
 import type {Game} from '../game'
 import type {VillageLink} from '../link'
 import {chime} from '../fx'
-import {inArena,nearSpot,type GameId} from './spots'
-import {bakeTime,cooldown,pour,roundTime,stageOf,type Bun,type Stage} from './rules'
-import type {Tally} from './snow'
+import {nearSpot,spots,type GameId} from './spots'
+import {bakeTime,cooldown,pour,stageOf,type Bun,type Stage} from './rules'
 import './games.css'
 const memory:Partial<Record<GameId,number>>={}
 const slot=(id:GameId)=>'village27.best.'+id
@@ -18,12 +17,11 @@ function record(id:GameId,score:number){
  return score>old
 }
 type Common={net:RefObject<VillageLink|null>;announce:(s:string)=>void}
-function Result({id,score,unit,boast,again,net,announce,children}:Common&{id:GameId;score:number;unit:string;boast:string;again:()=>void;children?:React.ReactNode}){
+function Result({id,score,unit,boast,again,net,announce}:Common&{id:GameId;score:number;unit:string;boast:string;again:()=>void}){
  const [fresh]=useState(()=>record(id,score))
  const [told,tell]=useState(false)
  return <div className="game-result">
   <strong>{score}<small>{unit}</small></strong>
-  {children}
   <p>{fresh?'새로운 최고 기록이에요!':'최고 기록 '+best(id)+unit}</p>
   <button className="cta" autoFocus onClick={again}><RotateCcw/> 다시 하기</button>
   <button className="plain" disabled={told||!score} onClick={()=>{
@@ -105,64 +103,32 @@ function Buns({close,...rest}:Common&{close:()=>void}){
 type Props=Common&{engine:RefObject<Game|null>;light:boolean;hidden:boolean;blocked:boolean;open:boolean;setOpen:(on:boolean)=>void}
 export default function Minigames({net,engine,light,hidden,blocked,open,setOpen,announce}:Props){
  const [near,setNear]=useState<GameId|null>(null)
- const [which,choose]=useState<'buns'|'snow-end'>('buns')
- const [left,setLeft]=useState(0)
- const [tally,setTally]=useState<Tally>({score:0,people:0,taken:0})
- const [note,setNote]=useState<{text:string;n:number}|null>(null)
- const ends=useRef(0),playing=left>0
- const latest=useRef(tally);latest.current=tally
- const stop=useCallback(()=>{engine.current?.snow?.stop();ends.current=0;setLeft(0);setNote(null)},[])
+ const [thrown,count]=useState(0)
  useEffect(()=>{
-   const check=()=>{
+   const it=window.setInterval(()=>{
      const p=net.current?.position
-     if(!p)return
-     setNear(nearSpot(p)?.id??null)
-     if(!ends.current)return
-     const s=Math.ceil((ends.current-performance.now())/1000)
-     if(!inArena(p)){stop();announce('들판을 벗어나 눈싸움을 마쳤어요.')}
-     else if(s<=0){stop();choose('snow-end');setOpen(true)}
-     else setLeft(s)
-   }
-   const it=window.setInterval(check,200)
-   return ()=>{clearInterval(it);stop()}
- },[light])
- // Midnight comes first: the countdown closes any running game.
- useEffect(()=>{if(hidden)stop()},[hidden])
- const snow=()=>{
-   if(!engine.current?.snow){announce('눈싸움은 3D 마을에서 할 수 있어요. 설정에서 바꿔 주세요.');return}
-   setOpen(false);setNote(null)
-   engine.current.snow.start((t,text)=>{setTally(t);if(text)setNote(n=>({text,n:(n?.n??0)+1}))})
-   ends.current=performance.now()+roundTime*1000;setLeft(roundTime)
- }
- const start=(id:GameId)=>{if(id==='snow')snow();else{choose('buns');setOpen(true)}}
- const actions=useRef({near,playing,off:false,start});actions.current={near,playing,off:hidden||blocked,start}
+     if(p)setNear(nearSpot(p)?.id??null)
+   },200)
+   return ()=>clearInterval(it)
+ },[])
+ const toss=()=>{if(engine.current?.toss())count(n=>n+1)}
+ const actions=useRef({off:false,near});actions.current={off:hidden||blocked,near}
  useEffect(()=>{
    const key=(e:KeyboardEvent)=>{
      const a=actions.current
-     if(e.code!=='KeyF'||a.off||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||(e.target as HTMLElement)?.closest?.('input,textarea,select'))return
-     if(a.playing){e.preventDefault();engine.current?.toss()}
-     else if(a.near&&!e.repeat){e.preventDefault();a.start(a.near)}
+     if(!['KeyF','KeyG'].includes(e.code)||a.off||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||(e.target as HTMLElement)?.closest?.('input,textarea,select'))return
+     e.preventDefault()
+     if(e.code==='KeyF')toss()
+     else if(a.near)setOpen(true)
    }
    window.addEventListener('keydown',key)
    return ()=>window.removeEventListener('keydown',key)
  },[])
  if(hidden)return null
  return <>
-  {!blocked&&!playing&&near&&<button className="game-start" onClick={()=>start(near)}><Play/>{near==='snow'?'눈싸움 시작':'붕어빵 굽기'}<kbd>F</kbd></button>}
-  {playing&&<>
-   <div className="snow-hud"><span><b>{left}</b>초</span><span><b>{tally.score}</b>점</span><span>맞은 횟수 <b>{tally.taken}</b></span><button aria-label="눈싸움 그만하기" onClick={stop}><X/></button></div>
-   {note&&<div className="snow-note" key={note.n} role="status">{note.text}</div>}
-   {!blocked&&<Toss toss={()=>engine.current?.toss()??false}/>}
-  </>}
-  {open&&which==='buns'&&<Buns net={net} announce={announce} close={()=>setOpen(false)}/>}
-  {open&&which==='snow-end'&&<Dialog title="눈싸움 끝!" close={()=>setOpen(false)}>
-    <Result net={net} announce={announce} id="snow" score={latest.current.score} unit="점" boast={'눈싸움에서 '+latest.current.score+'점을 땄어요!'} again={snow}>
-     <p>사람을 {tally.people}번 맞히고 {tally.taken}번 맞았어요.</p>
-    </Result></Dialog>}
+  {!blocked&&near&&<button className="game-start" onClick={()=>setOpen(true)}><Play/>{spots.find(s=>s.id===near)!.name}<kbd>G</kbd></button>}
+  {!blocked&&!light&&<button className="toss" aria-label="눈 던지기" onPointerDown={e=>{e.preventDefault();toss()}} onClick={e=>{if(e.detail===0)toss()}}>
+    <i key={thrown} style={{animationDuration:thrown?cooldown+'ms':'0s'}}/><Snowflake/><span>눈 던지기</span><kbd>F</kbd></button>}
+  {open&&<Buns net={net} announce={announce} close={()=>setOpen(false)}/>}
  </>
-}
-function Toss({toss}:{toss:()=>boolean}){
- const [n,again]=useState(0)
- return <button className="toss" onPointerDown={e=>{e.preventDefault();if(toss())again(n+1)}} onClick={e=>{if(e.detail===0&&toss())again(n+1)}}>
-  <i key={n} style={{animationDuration:n?cooldown+'ms':'0s'}}/><span>던지기</span><kbd>F</kbd></button>
 }
