@@ -44,8 +44,8 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  const [reduced,reduce]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
  const [low,setLow]=useState(false)
  const [chase,setChase]=useState(()=>{
-   try{const v=localStorage.getItem('village27.chase');if(v)return v==='on'}catch{}
-   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+   // On for everyone, reduced motion included, until they switch it off themselves.
+   try{return localStorage.getItem('village27.chase')!=='off'}catch{return true}
  })
  const timer=useRef(0)
  const flags=useRef({paused:false,reduced,labels:true,free:false,low,chase})
