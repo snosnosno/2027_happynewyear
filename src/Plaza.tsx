@@ -269,7 +269,8 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
       {actions.map((a,i)=>i>0&&!a.hidden&&<button key={i} onClick={()=>{engine.current?.act(i);setActing(false)}}><i aria-hidden>{a.emoji}</i>{a.name}<kbd>{i}</kbd></button>)}
      </div>}
      <button onClick={snap}><span><Camera/></span>사진</button>
-     <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
+     {/* A second finger never makes a click while the stick is held, so jump on touch-down. */}
+     <button onPointerDown={e=>{e.preventDefault();engine.current?.jump()}} onClick={e=>{if(e.detail===0)engine.current?.jump()}}><span><ArrowUpFromLine/></span>점프</button>
     </nav>
     {hint&&!light&&!welcome&&!counting&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}

@@ -98,7 +98,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   window.addEventListener('keydown',e=>{
     if(flags.paused||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
     const target=e.target as HTMLElement
-    if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
+    if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&!keys.size&&target?.closest?.('button')))return
     if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space'].includes(e.code)&&!actionKey(e.code))return
     keys.add(e.code)
     e.preventDefault()
