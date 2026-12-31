@@ -90,4 +90,7 @@ button svg,a svg{flex-shrink:0}
 .invite{bottom:calc(env(safe-area-inset-bottom) + max(42px,5dvh))}
 .intro>.credit{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-
+.party-name{display:inline-flex;align-items:center;gap:8px;font:400 19px Jua}
+.party-name i{width:14px;height:14px;border-radius:50%;background:var(--tone);flex-shrink:0}
+.intro .setting{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid #e4dcc9}
+.intro .setting button{color:#af2635;padding:6px}

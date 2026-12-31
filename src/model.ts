@@ -1,6 +1,6 @@
 export type Profile = { name:string; body:number; hat:number; coat:number; face:number }
 export type Position = { x:number; z:number; a:number; h:number; wave:boolean; act:number }
-export type Player = Profile & Position & { id:string; friend:boolean; follow?:boolean }
+export type Player = Profile & Position & { id:string; friend:boolean; follow?:boolean; shared?:number; parties?:string[] }
 // Index 0 means no action. The id is sent to other visitors, so only append.
 // Actions without a length hold until the visitor moves or picks them again.
 export const actions:{name:string;emoji:string;length?:number;hidden?:boolean}[]=[
@@ -17,7 +17,9 @@ export const actions:{name:string;emoji:string;length?:number;hidden?:boolean}[]
 export const validAction=(n:unknown):n is number=>Number.isInteger(n)&&(n as number)>0&&(n as number)<actions.length
 export const throwing=7,struck=8
 // Full snapshots stay independent so dropped frames and reconnects need no history.
-type CompactPlayer = [string,string,number,number,number,number,number,number,number,number,number]
+// The last number is sent only to visitors who can join several parties. Bit n
+// says that this player is also in the n-th party of the visitor's own list.
+type CompactPlayer = [string,string,number,number,number,number,number,number,number,number,number,number?]
 export const readAction=(p:{act?:unknown;wave?:unknown})=>validAction(p.act)?p.act:p.wave===true?1:0
 export function packPlayer(p:Player):CompactPlayer{
  // Bit 0 keeps waves visible to tabs opened before the other actions existed.
@@ -27,17 +29,18 @@ export function packPlayer(p:Player):CompactPlayer{
 }
 export function unpackPlayer(data:CompactPlayer|Player):Player{
  if(!Array.isArray(data))return {...data,act:readAction(data)}
- const [id,name,body,hat,coat,face,x,z,h,a,flags]=data
- return {id,name,body,hat,coat,face,x,z,h,a,wave:!!(flags&1),act:readAction({act:flags>>3,wave:!!(flags&1)}),friend:!!(flags&2),follow:!!(flags&4)}
+ const [id,name,body,hat,coat,face,x,z,h,a,flags,shared]=data
+ return {shared,id,name,body,hat,coat,face,x,z,h,a,wave:!!(flags&1),act:readAction({act:flags>>3,wave:!!(flags&1)}),friend:!!(flags&2),follow:!!(flags&4)}
 }
 // A party code has 8 characters. Codes with 10 opened private rooms, which are
 // gone: their links now lead to the party named by the first 8 characters. The
 // server still keeps tabs opened before that apart until they are refreshed.
-export const partyLength=8,roomLength=10
+export const partyLength=8,roomLength=10,maxParties=5
 export const validCode=(s:unknown):s is string=>typeof s==='string'&&/^(?:[A-Z0-9]{8}|[A-Z0-9]{10})$/.test(s)
+export const validParties=(v:unknown):v is string[]=>Array.isArray(v)&&v.length>0&&v.length<=maxParties&&new Set(v).size===v.length&&v.every(s=>validCode(s)&&s.length===partyLength)
 export const partyCode=(s:unknown)=>validCode(s)?s.slice(0,partyLength):''
 export const isRoom=(code:string)=>code.length===roomLength
-export type Message = {id:string;from:string; name:string; text:string; party:boolean; at:number}
+export type Message = {id:string;from:string; name:string; text:string; party:boolean; at:number; code?:string}
 export const midnight=Date.UTC(2026,11,31,15,0,0)
 export const catalogs:string[][]=[
  ['루이','테오','도윤','겨울','소라','로지'],

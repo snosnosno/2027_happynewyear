@@ -89,6 +89,8 @@ if (local) {
       clients.push(ws)
       ws.on('open',()=>ws.send(JSON.stringify({
         t:'hello',compact:true,code:Math.floor(i/2).toString(36).toUpperCase().padStart(8,'0'),
+        // Half of the visitors are in five parties, the most that anyone can join.
+        ...(i%4<2?{codes:[Math.floor(i/2).toString(36).toUpperCase().padStart(8,'0'),...Array.from({length:4},(_,k)=>'GROUP'+k+String(Math.floor(i/20)).padStart(2,'0'))]}:{}),
         profile:{name:'눈송이'+i,body:i%18,hat:i%6,coat:i%6,face:i%6},
         position:{x:0,z:8,a:0,h:0,wave:false}
       })))

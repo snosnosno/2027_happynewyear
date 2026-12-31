@@ -1,25 +1,25 @@
 import type {Throw,Hit} from './games/rules'
-import {partyLength,spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
+import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
+import {partyLabel,tones,type Party} from './parties'
 export type Callbacks={
  status:(s:Connection,count:number)=>void
  chat:(m:Message)=>void
  notice:(m:string)=>void
 }
-export function inviteCode(length=partyLength){
- return Array.from(crypto.getRandomValues(new Uint8Array(length)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('')
-}
 export class VillageLink{
  players:Player[]=[]
  position:Position={...spawn,x:Math.random()*2.1-1.05,z:7.4+Math.random()*2.0}
  id=''
- code:string
+ parties:Party[]
+ // The parties that the server has confirmed, in its order.
+ private slots:string[]=[]
  profile:Profile
  follow=true
  state:Connection='joining'
  count=0
  blocked=new Set<string>()
- bubbles=new Map<string,{msg:string,end:number,party:boolean}>()
+ bubbles=new Map<string,{msg:string,end:number,party:boolean,tag:string,tone:string}>()
  syncAge=0
  onSnow?:(throws:Throw[],hits:Hit[])=>void
  private offset=Date.now()-performance.now()
@@ -32,8 +32,8 @@ export class VillageLink{
  private lastPacket=0
  private socket?:WebSocket
  private notify:Callbacks
- constructor(profile:Profile,code:string,notify:Callbacks){
-   this.profile=profile;this.code=code;this.notify=notify
+ constructor(profile:Profile,parties:Party[],notify:Callbacks){
+   this.profile=profile;this.parties=parties;this.notify=notify
    this.open()
    document.addEventListener('visibilitychange',this.wake)
    window.addEventListener('online',this.wake)
@@ -74,7 +74,7 @@ export class VillageLink{
    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws')
    this.socket=ws;this.lastPacket=performance.now()
    ws.onopen=()=>{
-     this.send({t:'hello',compact:true,code:this.code,profile:this.profile,position:this.position,follow:this.follow})
+     this.send({t:'hello',compact:true,code:this.parties[0].code,codes:this.parties.map(p=>p.code),profile:this.profile,position:this.position,follow:this.follow})
      this.ping()
    }
    ws.onmessage=e=>{
@@ -83,15 +83,22 @@ export class VillageLink{
      const m=JSON.parse(e.data)
      if(m.t==='join'){
        this.retry=400;this.id=m.id;this.joined=true
+       // A server from before several parties knows only the first one.
+       this.slots=m.codes??[this.parties[0].code]
+       if(m.codes)this.sendParties()
        if(!this.syncAge)this.offset=m.now-performance.now()
        this.status('live',1);this.ping()
        this.edit(this.profile)
      }
+     if(m.t==='parties')this.slots=m.codes
      if(m.t==='queue'){this.joined=false;this.status('waiting',m.index)}
      if(m.t==='chats'||m.t==='chat')for(const msg of (m.events||[m.event]) as Message[]){
        if(this.blocked.has(msg.from))continue
+       if(msg.party)msg.code??=this.slots[0]
+       const party=this.parties.find(p=>p.code===msg.code)
+       if(msg.party&&!party)continue
        this.notify.chat(msg)
-       this.bubbles.set(msg.from,{msg:msg.text,end:performance.now()+(msg.party?8000:5500),party:msg.party})
+       this.bubbles.set(msg.from,{msg:msg.text,end:performance.now()+(msg.party?8000:5500),party:msg.party,tag:party&&this.parties.length>1?partyLabel(party.code,this.parties):'모임',tone:tones[party?.tone??0]})
      }
      if(m.t==='clock'){
        const now=performance.now(),rtt=now-m.at
@@ -102,6 +109,7 @@ export class VillageLink{
      }
      if(m.t==='state'){
        this.players=m.players.map(unpackPlayer).filter((p:Player)=>!this.blocked.has(p.id))
+       for(const p of this.players)p.parties=this.slots.filter((_,i)=>(p.shared??(p.friend?1:0))>>i&1)
        this.status(m.slow?'slow':'live',m.count)
      }
      if(m.t==='snow')this.onSnow?.(m.throws,m.hits)
@@ -121,7 +129,17 @@ export class VillageLink{
    if(this.socket?.readyState!==1)return false
    this.socket.send(JSON.stringify(m));return true
  }
- talk(text:string,party:boolean){return this.joined&&this.send({t:'say',text,party})}
+ // An empty code speaks to the neighbours. A party must be confirmed first, so
+ // a message can never fall through to another one.
+ talk(text:string,code:string){return this.joined&&(!code||this.slots.includes(code))&&this.send({t:'say',text,party:!!code,...(code?{code}:{})})}
+ setParties(parties:Party[]){
+   this.parties=parties
+   if(this.joined)this.sendParties()
+ }
+ private sendParties(){
+   const codes=this.parties.map(p=>p.code)
+   if(codes.join()!==this.slots.join())this.send({t:'parties',codes})
+ }
  toss(n:number,a:number){return this.joined&&this.send({t:'toss',n,a})}
  hit(id:string){return this.joined&&this.send({t:'hit',id})}
  edit(profile:Profile){
