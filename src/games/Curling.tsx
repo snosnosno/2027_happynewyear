@@ -4,12 +4,12 @@ import {ice,sheet,shot,bend,slide,stonePoints,swept,type Stone} from './rules'
 import type {Playing} from './Minigames'
 import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
-const {w,h,r,house,rings}=sheet
+const {w,h,r,house,rings,pull}=sheet
 const start=():Stone=>({x:sheet.x,y:sheet.y,vx:0,vy:0})
 const between=(a:number,b:number)=>a+Math.random()*(b-a)
 // Two gray stones guard the house, one on each side of the straight line.
-const guards=():Stone[]=>[{x:between(88,132),y:between(182,226),vx:0,vy:0,guard:true},{x:between(168,212),y:between(142,186),vx:0,vy:0,guard:true}]
-const prize=()=>({x:between(60,240),y:between(130,260)})
+const guards=():Stone[]=>[{x:between(88,132),y:between(230,310),vx:0,vy:0,guard:true},{x:between(168,212),y:between(165,212),vx:0,vy:0,guard:true}]
+const prize=()=>({x:between(60,240),y:between(160,400)})
 export const curlingBonus={star:3,guard:2}
 export default function Curling({done,progress}:Playing){
  const [left,setLeft]=useState(sheet.stones),[score,setScore]=useState(0),[moving,setMoving]=useState(false)
@@ -26,7 +26,7 @@ export default function Curling({done,progress}:Playing){
  // Sweeping beside the stone also bends its path to that side.
  const sweep=(side=0)=>{if(g.moving&&!g.over){g.sweep=.32;g.bend=side;g.brush++;play('brush');const m=g.mine;if(m)g.juice.burst(m.x,m.y-r-6,'#fff',5,60)}}
  // The keyboard aims with the arrows and throws, then sweeps, with space.
- const keyPull=()=>({x:Math.sin(g.aim)*110*g.force,y:Math.cos(g.aim)*110*g.force})
+ const keyPull=()=>({x:Math.sin(g.aim)*pull*g.force,y:Math.cos(g.aim)*pull*g.force})
  useKeys((code,repeat)=>{
    if(g.moving&&(code==='ArrowLeft'||code==='ArrowRight')){if(!repeat)sweep(code==='ArrowLeft'?-1:1);return true}
    if(code==='ArrowLeft'||code==='ArrowRight'){g.keys=true;g.aim=Math.max(-.6,Math.min(.6,g.aim+(code==='ArrowLeft'?.02:-.02)));return true}
@@ -76,8 +76,8 @@ export default function Curling({done,progress}:Playing){
    for(let i=0;i<7;i++){c.beginPath();c.moveTo(20+i*44,h);c.lineTo(50+i*44,0);c.stroke()}
    ;[['#3b7fc4',rings[2]],['#ffffff',rings[1]],['#d73140',rings[0]]].forEach(([f,q])=>dot(c,house.x,house.y,q as number,f as string))
    c.font='15px Jua';c.textAlign='center';c.textBaseline='middle'
-   sheet.points.forEach((p,i)=>{c.fillStyle=i===1?'#21304d':'#fff';c.fillText(String(p),house.x,house.y+[0,35,62][i])})
-   c.strokeStyle='#d7314077';c.beginPath();c.moveTo(0,290);c.lineTo(w,290);c.stroke()
+   sheet.points.forEach((p,i)=>{c.fillStyle=i===1?'#21304d':'#fff';c.fillText(String(p),house.x,house.y+[0,44,78][i])})
+   c.strokeStyle='#d7314077';c.beginPath();c.moveTo(0,440);c.lineTo(w,440);c.stroke()
    for(const p of g.stars)star(c,p.x,p.y,11)
    const stone=(s:Stone)=>{
      dot(c,s.x+2,s.y+4,r,'#21304d44');dot(c,s.x,s.y,r,s.guard?'#4a5162':'#8f1f2e');dot(c,s.x,s.y,r-4,s.guard?'#9aa3b3':'#ffe9e2')
@@ -95,9 +95,9 @@ export default function Curling({done,progress}:Playing){
    if(g.next){
      const p=g.pull??(g.keys?keyPull():null),l=p?Math.hypot(p.x,p.y):0
      if(p&&l>=8&&p.y>0){
-       const k=Math.min(1,l/110)
+       const k=Math.min(1,l/pull)
        c.strokeStyle=k>.85?'#d73140':'#e58a1f';c.lineWidth=5;c.setLineDash([2,10]);c.beginPath()
-       c.moveTo(g.next.x,g.next.y);c.lineTo(g.next.x-p.x/l*150*k,g.next.y-p.y/l*150*k);c.stroke();c.setLineDash([])
+       c.moveTo(g.next.x,g.next.y);c.lineTo(g.next.x-p.x/l*230*k,g.next.y-p.y/l*230*k);c.stroke();c.setLineDash([])
      }
      stone(g.next)
      if(!p){c.fillStyle='#21304d';c.font='17px Jua';c.fillText('돌을 아래로 당겼다 놓으세요',w/2,h-24)}
@@ -107,7 +107,7 @@ export default function Curling({done,progress}:Playing){
  const from=useRef({x:0,y:0})
  return <>
   <div className="game-score"><span>남은 돌 {left}개 · <b>{score}</b>점{moving&&<em>연타해서 비질!</em>}</span></div>
-  <canvas ref={canvas} className="stage tall" role="img" aria-label="얼음 컬링 경기장. 화살표로 방향과 세기를 맞추고 스페이스로 던져요. 돌이 미끄러질 때 스페이스를 연타하면 더 멀리 가고, 왼쪽이나 오른쪽 화살표를 연타하면 그쪽으로 휘어요."
+  <canvas ref={canvas} className="stage tall lane" role="img" aria-label="얼음 컬링 경기장. 화살표로 방향과 세기를 맞추고 스페이스로 던져요. 돌이 미끄러질 때 스페이스를 연타하면 더 멀리 가고, 왼쪽이나 오른쪽 화살표를 연타하면 그쪽으로 휘어요."
    onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);if(g.moving){const x=local(e,w,h).x-(g.mine?.x??w/2);sweep(Math.abs(x)<34?0:Math.sign(x));return}from.current=local(e,w,h);g.pull={x:0,y:0}}}
    onPointerMove={e=>{if(g.pull){const p=local(e,w,h);g.pull={x:p.x-from.current.x,y:p.y-from.current.y}}}}
    onPointerUp={()=>{const p=g.pull;g.pull=null;if(p)release(p.x,p.y)}} onPointerCancel={()=>{g.pull=null}}/>

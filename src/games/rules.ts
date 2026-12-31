@@ -62,11 +62,11 @@ export const handAt=(r:Round,from:number,t:number)=>(r.back?-1:1)*(from+t/r.spin
 export const offHour=(turns:number,hour:number)=>{const f=(((turns-hour/12)%1)+1)%1;return Math.min(f,1-f)*360}
 export const clockScore=(degrees:number)=>degrees<=3?100:Math.max(0,Math.round(100-(degrees-3)*2))
 
-// Curling, in sheet units: 300 wide, 420 long, the stone starts near the bottom.
-export const sheet={w:300,h:420,x:150,y:350,r:14,house:{x:150,y:96},rings:[22,48,76],points:[10,6,3],stones:5}
+// Curling, in sheet units: 300 wide, 600 long, the stone starts near the bottom.
+export const sheet={w:300,h:600,x:150,y:530,r:14,pull:130,house:{x:150,y:108},rings:[28,60,95],points:[10,6,3],stones:5}
 export type Stone={x:number;y:number;vx:number;vy:number;guard?:boolean}
 export function shot(pullX:number,pullY:number){
- const l=Math.hypot(pullX,pullY),power=Math.min(1,l/110)*430
+ const l=Math.hypot(pullX,pullY),power=Math.min(1,l/sheet.pull)*554
  return l<8?undefined:{vx:-pullX/l*power,vy:-pullY/l*power}
 }
 export function stonePoints(s:Stone){
