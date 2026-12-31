@@ -33,7 +33,9 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
  const [light,setLight]=useState(false)
  const [phase,setPhase]=useState(Date.now()-midnight)
  const [panel,setPanel]=useState<Panel>(null)
- const [chat,openChat]=useState(false), [party,inParty]=useState(()=>parties.some(p=>!p.fresh))
+ const [chat,openChat]=useState(false), [party,inParty]=useState(false)
+ // What neighbours just said, on screen for a while even when the chat is closed.
+ const [nearby,setNearby]=useState<Message[]>([])
  const [chosen,choose]=useState(first),active=parties.find(p=>p.code===chosen)??parties[0]
  // When each party was last read, and the party whose leave button was tapped once.
  const [read,setRead]=useState<Record<string,number>>({}),[leaving,setLeaving]=useState('')
@@ -66,7 +68,11 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
  useEffect(()=>{
    const n=new VillageLink(profile,parties,{
      status:(s,n)=>setConn({s,n}),
-     chat:m=>{play(m.from===n.id?'send':'receive');setMsgs(old=>[...old.slice(-139),m])},
+     chat:m=>{play(m.from===n.id?'send':'receive');setMsgs(old=>[...old.slice(-139),m])
+       if(m.party)return
+       setNearby(old=>[...old.slice(-2),m])
+       setTimeout(()=>setNearby(old=>old.filter(o=>o!==m)),9000)
+     },
      notice:announce
    })
    net.current=n
@@ -221,11 +227,6 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
  const rows=heard.filter(m=>party?m.party&&m.code===active.code:!m.party)
  const fresh=heard.filter(m=>m.party&&m.at>(read[m.code!]??0)&&m.from!==net.current?.id),unread=fresh.length
  const unreadIn=(code:string)=>fresh.filter(m=>m.code===code).length
- // Open the party with the newest unread message, unless the open one has some.
- const talk=()=>{
-   if(unread){inParty(true);if(!party||!unreadIn(active.code))choose(fresh.at(-1)!.code!)}
-   openChat(true)
- }
  const enter=(code:string)=>{inParty(true);choose(code);openChat(true);setPanel(null)}
  const share=async(p:Party)=>{
    keep(p.code)
@@ -235,7 +236,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
  const add=(code:string)=>{
    if(!code){announce('8자리 모임 코드를 확인해 주세요.');return}
    if(!join(code)){announce('모임은 '+maxParties+'개까지 참여할 수 있어요.');return}
-   choose(code);inParty(true);setEntry('');announce(partyLabel(code,parties)+' 모임에 들어왔어요.')
+   choose(code);setEntry('');announce(partyLabel(code,parties)+' 모임에 들어왔어요.')
  }
  return <main className={'plaza'+(final&&!reduced?' beat-'+number%2:'')} onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
   <div className="world" ref={host}/>
@@ -254,7 +255,8 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
-    <button className="chat-fold" aria-label={(party?'모임 대화':'근처 대화')+(unread?', 새 모임 메시지 '+unread+'개':'')} onClick={talk}>
+    <div className="overheard" role="log" aria-label="근처 대화">{nearby.filter(m=>!net.current?.blocked.has(m.from)).map(m=><p key={m.id}><bdi>{m.name}</bdi>{m.text}</p>)}</div>
+    <button className="chat-fold" aria-label={(party?'모임 대화':'근처 대화')+(unread?', 새 모임 메시지 '+unread+'개':'')} onClick={()=>openChat(true)}>
      <span><MessageCircle/> {party?'모임 대화':'근처 대화'} {unread>0&&<em>{unread}</em>}<ChevronRight/></span>
      <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:party?'친구에게 인사 남기기':'새해 인사 남기기'}<kbd>Enter</kbd></small>
     </button>
@@ -272,7 +274,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
     {hint&&!light&&!welcome&&!counting&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}
    {chat&&<section className="chatbox">
-    <header><button className={party?'chosen ours':'ours'} onClick={()=>inParty(true)}>모임 대화{several?'':' '+(friends.length+1)}{unread>0&&<em>{unread}</em>}</button><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
+    <header><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className={party?'chosen ours':'ours'} onClick={()=>inParty(true)}>모임 대화{several?'':' '+(friends.length+1)}{unread>0&&<em>{unread}</em>}</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
     {party&&several&&<div className="party-tabs" role="group" aria-label="대화할 모임">{parties.map(p=><button key={p.code} aria-pressed={p===active} style={{'--tone':tones[p.tone]} as CSSProperties} onClick={()=>choose(p.code)}>{label(p)} {members(p.code).length+1}{unreadIn(p.code)>0&&<em>{unreadIn(p.code)}</em>}</button>)}</div>}
     <div className="messages" ref={log} aria-live="polite">
      <p>{party?(several?label(active)+' 모임 친구에게만 보여요. 다른 모임에는 보이지 않아요.':'같은 링크로 들어온 친구에게만 보여요. 멀리 있어도 이야기할 수 있어요.'):'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
