@@ -102,14 +102,17 @@ function burst(m: Mixer, id: number) {
   }
 }
 
-// Short feedback for the minigames: a rising ding or a soft thud.
-export function chime(good: boolean) {
+// Short feedback for the minigames: a rising ding or a soft thud. A streak
+// climbs a pentatonic scale, one step for each success in a row.
+const ladder = [0, 2, 4, 7, 9, 12, 14, 16, 19]
+export function chime(good: boolean, streak = 0) {
   const m = mixer
   if (!m || m.ctx.state !== 'running') return
   const t = m.ctx.currentTime + .005
+  const lift = good ? 2 ** (ladder[Math.max(0, Math.min(ladder.length - 1, Math.floor(streak)))] / 12) : 1
   const osc = m.ctx.createOscillator()
-  osc.frequency.setValueAtTime(good ? 784 : 190, t)
-  osc.frequency.exponentialRampToValueAtTime(good ? 1175 : 95, t + .09)
+  osc.frequency.setValueAtTime(good ? 784 * lift : 190, t)
+  osc.frequency.exponentialRampToValueAtTime(good ? 1175 * lift : 95, t + .09)
   osc.connect(envelope(m, t, good ? .12 : .2, .22))
   osc.start(t)
   osc.stop(t + .24)

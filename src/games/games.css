@@ -37,8 +37,33 @@
 .stage.tall{width:auto;max-width:100%;height:min(60dvh,470px);margin:14px auto 0}
 .clock-face{display:block;width:100%;margin-top:8px;touch-action:none;font:400 23px Jua}
 .clock-face:active{transform:none}
-.clock-face svg{display:block;width:min(100%,46dvh);margin:0 auto 14px}
-.clock-face .good{color:var(--crimson)}
+.clock-face svg{display:block;width:min(100%,40dvh);margin:0 auto 14px}
+.game-score em{display:inline-block;font:400 17px Jua;color:var(--pine);margin-left:10px;animation:pop .22s ease}
+.game-gauge{position:relative;height:24px;border-radius:12px;background:#e6decd;overflow:hidden;font:400 14px/24px Jua;text-align:center}
+.game-gauge i{position:absolute;inset:0;background:#ffc95c;transform-origin:left;transition:transform .15s}
+.game-gauge span{position:relative}
+.game-gauge.on{color:#fff}.game-gauge.on i{background:var(--crimson)}
+.griddle.fever{background:#a32433;box-shadow:0 0 0 4px #ffd273,0 0 30px #ff9d3c}
+.royal.gold .body{fill:#ffd53d;stroke:#b57a00}.royal.gold{box-shadow:0 0 0 4px #fff3b0,0 0 26px #ffe14d}
+.mold u{position:absolute;right:7px;top:2px;color:#ffd53d;font-size:19px;text-decoration:none;text-shadow:0 1px 3px #000}
+.griddle .mold em{font-size:27px;color:#ffe28a}.griddle .mold em.miss{font-size:18px;color:#fff}
+.clock-call{margin:10px 0 0!important;text-align:center;font:400 20px/1.3 Jua!important;color:var(--ink)!important;animation:pop .25s ease}
+.clock-call strong{font-weight:400;font-size:31px;color:var(--crimson)}
+.clock-call small{display:block;font-size:15px;color:#52617c}
+.clock-face.great span{color:var(--crimson);font-size:27px}.clock-face.good span{color:var(--pine)}.clock-face.bad span{color:#52617c}
+.clock-face.great svg{filter:drop-shadow(0 0 14px #ffb21f)}
+.clock-face.bad svg{animation:shudder .3s}
+.goals{display:flex;justify-content:center;gap:9px;margin:14px 0 4px}
+.goals span{display:flex;align-items:center;gap:4px;padding:6px 11px 6px 7px;border-radius:20px;background:#efe8da;font:400 15px Jua;white-space:nowrap}
+.goals svg{width:19px;height:19px}
+.goals .got{background:#dcefe5}
+.bronze svg{color:#a9612c}.silver svg{color:#74839c}.golden svg{color:#cf8a00}
+.medal{display:flex;align-items:center;justify-content:center;gap:8px;font:400 22px Jua;margin-bottom:8px;animation:pop .35s ease}
+.medal svg{width:42px;height:42px}
+.medal.none{color:#52617c}
+.game-result .next{color:var(--pine);font:400 17px Jua}
+@keyframes pop{from{transform:scale(.6);opacity:.3}60%{transform:scale(1.15)}}
+@keyframes shudder{25%{transform:translateX(-7px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
 .game-result{text-align:center}
 .game-result strong{font:600 72px/1 Fredoka;color:var(--crimson)}
 .game-result strong small{font:400 25px Jua;margin-left:5px;color:var(--ink)}

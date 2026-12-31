@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {chime} from '../fx'
-import {bakeTime,pour,stageOf,type Bun,type Stage} from './rules'
+import {bakeTime,bunFactor,feverAfter,feverTime,pour,stageOf,type Bun,type Stage} from './rules'
 const stageName:Record<Stage,string>={empty:'빈 틀',raw:'굽는 중',gold:'노릇노릇, 꺼내세요',burnt:'탔어요',gone:'빈 틀'}
 export function Fish(){
  return <svg viewBox="0 0 100 70" aria-hidden="true">
@@ -10,20 +10,28 @@ export function Fish(){
  </svg>
 }
 export function Bake({done}:{done:(n:number)=>void}){
- const [stages,setStages]=useState<Stage[]>(Array(6).fill('empty'))
- const [count,setCount]=useState(0)
- const [flash,setFlash]=useState<{i:number;text:string;n:number}|null>(null)
- const buns=useRef<Bun[]>([]),began=useRef(0),total=useRef(0),bar=useRef<HTMLElement>(null)
+ const [stages,setStages]=useState<{s:Stage;royal:boolean}[]>(()=>Array.from({length:6},()=>({s:'empty',royal:false})))
+ const [hud,setHud]=useState({score:0,combo:0,gauge:0,fever:false})
+ const [flash,setFlash]=useState<Record<number,{text:string;n:number;good:boolean}>>({})
+ const buns=useRef<Bun[]>([]),began=useRef(0),bar=useRef<HTMLElement>(null),n=useRef(0)
+ const run=useRef({score:0,combo:0,gauge:0,feverEnd:0}).current
+ const report=(t:number)=>setHud({score:run.score,combo:run.combo,gauge:run.gauge,fever:run.feverEnd>t})
  useEffect(()=>{
    began.current=performance.now()
    buns.current=Array.from({length:6},()=>pour(0,Math.random))
    let frame=0,key=''
    const tick=()=>{
      const t=(performance.now()-began.current)/1000
-     if(t>=bakeTime){done(total.current);return}
-     buns.current.forEach((b,i)=>{if(stageOf(b,t)==='gone')buns.current[i]=pour(t,Math.random)})
-     const next=buns.current.map(b=>stageOf(b,t))
-     if(next.join()!==key){key=next.join();setStages(next)}
+     if(t>=bakeTime){done(run.score);return}
+     if(run.feverEnd&&t>=run.feverEnd){
+       run.feverEnd=0;report(t)
+       // Fever buns left on the griddle go too, so the calm starts evenly.
+       buns.current=buns.current.map(()=>pour(t,Math.random))
+     }
+     buns.current.forEach((b,i)=>{if(stageOf(b,t)==='gone')buns.current[i]=pour(t,Math.random,run.feverEnd>t)})
+     const next=buns.current.map(b=>({s:stageOf(b,t),royal:b.royal}))
+     const now=next.map(b=>b.s+b.royal).join()
+     if(now!==key){key=now;setStages(next)}
      if(bar.current)bar.current.style.transform='scaleX('+(1-t/bakeTime)+')'
      frame=requestAnimationFrame(tick)
    }
@@ -36,19 +44,33 @@ export function Bake({done}:{done:(n:number)=>void}){
    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',keys)}
  },[])
  function take(i:number){
-   const t=(performance.now()-began.current)/1000,stage=stageOf(buns.current[i],t)
+   const t=(performance.now()-began.current)/1000,b=buns.current[i],stage=stageOf(b,t)
    if(t>=bakeTime||stage==='empty'||stage==='gone')return
-   const good=stage==='gold'
-   if(good)setCount(++total.current)
-   chime(good)
-   setFlash(f=>({i,text:good?'+1':stage==='raw'?'덜 익었어요':'탔어요',n:(f?.n??0)+1}))
-   buns.current[i]=pour(t,Math.random)
+   const good=stage==='gold',fever=run.feverEnd>t
+   let text=stage==='raw'?'덜 익었어요':'탔어요'
+   if(good){
+     run.combo++
+     const points=(b.royal?5:1)*bunFactor(run.combo)
+     run.score+=points;text='+'+points
+     if(!fever&&++run.gauge>=feverAfter){
+       run.gauge=0;run.feverEnd=t+feverTime
+       buns.current=buns.current.map(()=>pour(t,Math.random,true))
+       chime(true,8)
+     }
+   }else if(fever){
+     // A hasty tap during fever costs nothing: the bun is simply not ready yet.
+     return
+   }else run.combo=0
+   chime(good,b.royal?8:run.combo%9)
+   setFlash(f=>({...f,[i]:{text,n:++n.current,good}}));report(t)
+   if(!(good&&run.feverEnd===t+feverTime))buns.current[i]=pour(t,Math.random,run.feverEnd>t)
  }
  return <>
-  <div className="game-score"><span>구운 붕어빵 <b>{count}</b>개</span><div className="game-time"><i ref={bar}/></div></div>
-  <div className="griddle">{stages.map((s,i)=><button key={i} className={'mold '+s} aria-label={(i+1)+'번 틀, '+stageName[s]}
+  <div className="game-score"><span><b>{hud.score}</b>점{hud.combo>1&&<em key={hud.combo}>{hud.combo}개 연속 ×{bunFactor(hud.combo)}</em>}</span><div className="game-time"><i ref={bar}/></div>
+   <div className={'game-gauge'+(hud.fever?' on':'')}><i style={{transform:'scaleX('+(hud.fever?1:hud.gauge/feverAfter)+')'}}/><span>{hud.fever?'피버! 마구 꺼내세요!':'피버까지 '+(feverAfter-hud.gauge)+'개'}</span></div></div>
+  <div className={'griddle'+(hud.fever?' fever':'')}>{stages.map(({s,royal},i)=><button key={i} className={'mold '+s+(royal?' royal':'')} aria-label={(i+1)+'번 틀, '+(royal?'황금 붕어빵, ':'')+stageName[s]}
     onPointerDown={e=>{e.preventDefault();take(i)}} onClick={e=>{if(e.detail===0)take(i)}}>
-    <Fish/><kbd>{i+1}</kbd>{flash?.i===i&&<em key={flash.n}>{flash.text}</em>}
+    <Fish/><kbd>{i+1}</kbd>{royal&&(s==='raw'||s==='gold')&&<u aria-hidden="true">★</u>}{flash[i]&&<em key={flash[i].n} className={flash[i].good?'':'miss'}>{flash[i].text}</em>}
   </button>)}</div>
  </>
 }
