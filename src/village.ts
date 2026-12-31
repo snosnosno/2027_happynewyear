@@ -2,6 +2,7 @@ import * as THREE from 'three'
 
 import {board} from './notes'
 import {rankBoards} from './games/ranking'
+import {guide} from './games/guide'
 
 const PI = Math.PI
 const TAU = PI * 2
@@ -500,6 +501,8 @@ export function createVillage(scene: THREE.Scene) {
   }
   // The guest book. src/board.ts draws it, because its notes change.
   at(board.x,board.z,board.a,()=>{block(0,0,board.width+.2,.4);pool(0,1.3,2.7,'cc')})
+  // The signpost to the games. src/games/signpost.ts draws it.
+  at(guide.x,guide.z,0,()=>{block(0,0,.2);pool(0,1,2.6,'aa')})
   // The ranking beside each game. src/games/rankBoards.ts draws them.
   for(const b of rankBoards)at(b.x,b.z,b.a,()=>{block(0,0,b.width+.2,.4);pool(0,1.2,2.3,'aa')})
   // Snow-dusted fence runs leave a gap facing the entrance of each activity.
