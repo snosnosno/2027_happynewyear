@@ -1,12 +1,12 @@
 import {useRef,useState} from 'react'
 import {chime} from '../fx'
-import {sledSpeed,slope,treeRow} from './rules'
+import {flightTime,newSled,sledMetres,slope,stepSled} from './runs'
+import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
-const {w,h}=slope
-type Row={y:number;trees:number[];star:number|null}
+const {w,h,sled}=slope
 export default function Sled({done}:{done:(n:number)=>void}){
  const [shown,show]=useState(0)
- const g=useRef({x:w/2,lean:0,run:0,bonus:0,lane:w/2,rows:[] as Row[],nextRow:h*.75,finger:null as number|null,keys:{l:false,r:false},crash:0,ended:false}).current
+ const g=useRef({s:newSled(),juice:createJuice(),lean:0,finger:null as number|null,keys:{l:false,r:false},end:0,ended:false,mark:0}).current
  useKeys(code=>{
    if(code==='ArrowLeft'||code==='KeyA'){g.keys.l=true;return true}
    if(code==='ArrowRight'||code==='KeyD'){g.keys.r=true;return true}
@@ -14,56 +14,72 @@ export default function Sled({done}:{done:(n:number)=>void}){
  },code=>{if(code==='ArrowLeft'||code==='KeyA')g.keys.l=false;if(code==='ArrowRight'||code==='KeyD')g.keys.r=false})
  const canvas=useStage(w,h,(c,dt)=>{
    if(g.ended)return
-   const metres=Math.floor(g.run/12)+g.bonus
-   if(g.crash){
-     g.crash-=dt
-     if(g.crash<=0){g.ended=true;done(metres);return}
-   }else{
-     const go=sledSpeed(g.run/12)*dt
-     g.run+=go;g.nextRow-=go
-     while(g.nextRow<h+40){
-       const {lane,trees}=treeRow(g.lane,Math.random)
-       g.lane=lane;g.rows.push({y:g.nextRow,trees,star:Math.random()<.3?lane:null});g.nextRow+=slope.gap
+   const {s,juice}=g
+   if(s.over&&(g.end-=dt)<=0){g.ended=true;done(sledMetres(s));return}
+   const dir=Number(g.keys.r)-Number(g.keys.l)
+   for(let i=0;i<3&&!s.over;i++){
+     const step=slope.steer*dt/3,move=dir||(g.finger===null||!step?0:(g.finger-s.x)/step)
+     const was=s.x
+     for(const e of stepSled(s,dt/3,move,Math.random)){
+       if(e.kind==='star'){chime(true,s.combo-1);juice.burst(e.x,e.y,'#ffc12e',9);juice.say(e.x,e.y+34,'+'+e.points+'m','#ffe28a',18)}
+       if(e.kind==='near'){chime(true,s.combo-1);juice.say(e.x,sled+42,'아슬아슬! +'+e.points+'m','#9ff0d0',19)}
+       if(e.kind==='fly'){chime(true,s.combo-1);juice.say(e.x,sled+46,'나무 위로! +'+e.points+'m','#bfe0ff',19)}
+       if(e.kind==='ramp'){chime(true,5);juice.burst(e.x,e.y,'#fff',14,150);juice.say(w/2,h*.62,'날아라!','#fff',30)}
+       if(e.kind==='land'){juice.hit(4);juice.burst(e.x,e.y,'#fff',12,110)}
+       if(e.kind==='shield'){chime(true,6);juice.burst(e.x,e.y,'#ffb27a',12);juice.say(e.x,sled+42,'따뜻한 코코아! 한 번 버텨요','#ffd2ad',18)}
+       if(e.kind==='hurt'){chime(false);juice.hit(9);juice.burst(e.x,e.y,'#1c6350',18,190);juice.say(w/2,h*.6,'휴, 코코아 덕분에 살았어요','#ffd2ad',20)}
+       if(e.kind==='over'){g.end=1.1;chime(false);juice.hit(12);juice.burst(e.x,e.y,'#fff',26,210);juice.say(w/2,h/2,'쿵!','#fff',36)}
      }
-     for(const r of g.rows)r.y-=go
-     g.rows=g.rows.filter(r=>r.y>-50)
-     const dir=Number(g.keys.r)-Number(g.keys.l)
-     const want=dir?dir*slope.steer*dt:g.finger===null?0:Math.max(-slope.steer*dt,Math.min(slope.steer*dt,g.finger-g.x))
-     g.x=Math.max(16,Math.min(w-16,g.x+want));g.lean+=(Math.sign(Math.round(want))*.35-g.lean)*Math.min(1,dt*12)
-     for(const r of g.rows){
-       if(Math.abs(r.y-slope.sled)<20&&r.trees.some(x=>Math.abs(x-g.x)<21)){g.crash=.9;chime(false)}
-       if(r.star!==null&&Math.hypot(r.star-g.x,r.y-slope.sled)<27){r.star=null;g.bonus+=10;chime(true)}
-     }
-     if(metres!==shown)show(metres)
+     g.lean+=(Math.max(-1,Math.min(1,(s.x-was)/(step||1)))*.35-g.lean)*Math.min(1,dt*5)
    }
-   c.fillStyle='#eef4ff';c.fillRect(0,0,w,h)
-   c.strokeStyle='#c9d8f2';c.lineWidth=3;c.lineCap='round'
+   const metres=sledMetres(s)
+   if(metres!==shown)show(metres)
+   if(Math.floor(metres/250)>g.mark){g.mark=Math.floor(metres/250);chime(true,7);juice.say(w/2,h*.42,g.mark*250+'m 돌파!','#ffe28a',29)}
+   c.save();juice.shift(c,dt)
+   // The light over the hill changes every stretch.
+   c.fillStyle=['#eef4ff','#fff0ea','#ece8ff','#e3f6f2'][g.mark%4];c.fillRect(-10,-10,w+20,h+20)
+   c.strokeStyle='#c4d3ef';c.lineWidth=3;c.lineCap='round'
    for(let i=0;i<9;i++){
-     const y=((i*57-g.run)%(h+40)+h+40)%(h+40)-20,x=(i*97)%w
+     const y=((i*57-s.run)%(h+40)+h+40)%(h+40)-20,x=(i*97)%w
      c.beginPath();c.moveTo(x,y);c.lineTo(x+18,y+3);c.stroke()
    }
-   c.strokeStyle='#b4c7e8';c.lineWidth=2.5
-   for(const s of [-6,6]){c.beginPath();c.moveTo(g.x+s,slope.sled-8);c.lineTo(g.x+s-g.lean*70,0);c.stroke()}
-   for(const r of g.rows){
-     if(r.star!==null){
-       c.save();c.translate(r.star,r.y);c.fillStyle='#f5ab1c';c.beginPath()
-       for(let i=0;i<10;i++){const a=i*Math.PI/5,q=i%2?5.5:12.5;c.lineTo(Math.sin(a)*q,-Math.cos(a)*q)}
-       c.fill();c.restore()
+   const up=s.air>0?Math.sin((1-s.air/flightTime)*Math.PI):0
+   if(!s.air){c.strokeStyle='#b4c7e8';c.lineWidth=2.5;for(const k of [-6,6]){c.beginPath();c.moveTo(s.x+k,sled-8);c.lineTo(s.x+k-g.lean*70,0);c.stroke()}}
+   for(const r of s.rows){
+     if(r.extra?.kind==='star')star(c,r.extra.x,r.y,12.5+Math.sin(s.run*.04)*1.2)
+     if(r.extra?.kind==='ramp'){
+       const x=r.extra.x
+       c.fillStyle='#3b7fc4';c.beginPath();c.moveTo(x-25,r.y-12);c.lineTo(x+25,r.y-12);c.lineTo(x+20,r.y+13);c.lineTo(x-20,r.y+13);c.fill()
+       c.strokeStyle='#fff';c.lineWidth=3.5;for(const k of [-5,4]){c.beginPath();c.moveTo(x-9,r.y+k-3);c.lineTo(x,r.y+k+4);c.lineTo(x+9,r.y+k-3);c.stroke()}
+     }
+     if(r.extra?.kind==='shield'){
+       const x=r.extra.x
+       c.fillStyle='#d73140';c.beginPath();c.roundRect(x-10,r.y-8,20,20,5);c.fill();c.strokeStyle='#d73140';c.lineWidth=3.5;c.beginPath();c.arc(x+11,r.y+2,5,-1.5,1.5);c.stroke()
+       dot(c,x,r.y-8,10,'#6b3b2a',4);dot(c,x-3,r.y-10,4,'#fff',3);dot(c,x+4,r.y-9,3,'#fff',2.4)
      }
      for(const x of r.trees){
        dot(c,x,r.y+13,15,'#8fa5cc66',5);c.fillStyle='#713847';c.fillRect(x-3,r.y+4,6,10)
-       for(const [y,s] of [[7,17],[-5,13.5],[-16,10]]){
-         c.fillStyle='#1c6350';c.beginPath();c.moveTo(x-s,r.y+y);c.lineTo(x+s,r.y+y);c.lineTo(x,r.y+y-19);c.fill()
-         c.fillStyle='#fff';c.beginPath();c.moveTo(x-s*.36,r.y+y-12);c.lineTo(x+s*.36,r.y+y-12);c.lineTo(x,r.y+y-19);c.fill()
+       for(const [y,q] of [[7,17],[-5,13.5],[-16,10]]){
+         c.fillStyle='#1c6350';c.beginPath();c.moveTo(x-q,r.y+y);c.lineTo(x+q,r.y+y);c.lineTo(x,r.y+y-19);c.fill()
+         c.fillStyle='#fff';c.beginPath();c.moveTo(x-q*.36,r.y+y-12);c.lineTo(x+q*.36,r.y+y-12);c.lineTo(x,r.y+y-19);c.fill()
        }
      }
    }
-   c.save();c.translate(g.x,slope.sled);c.rotate(g.crash?(.9-g.crash)*5:-g.lean)
-   c.fillStyle='#a4553d';c.beginPath();c.roundRect(-13,-15,26,34,8);c.fill()
-   c.fillStyle='#713847';c.fillRect(-15,-13,3,31);c.fillRect(12,-13,3,31)
-   dot(c,0,1,10,'#d73140');dot(c,0,-3,8,'#ffe0bd');dot(c,0,-7,8.4,'#d73140',5.5);dot(c,0,-13,3.4,'#fff')
-   c.restore()
-   if(g.crash){c.fillStyle='#212d48';c.font='30px Jua';c.textAlign='center';c.fillText('쿵!',w/2,h/2)}
+   dot(c,s.x+up*16,sled+8+up*34,14-up*4,'#5b6f9a55',7-up*2)
+   if(!(s.safe>.4&&Math.floor(s.run/9)%2)){
+     c.save();c.translate(s.x,sled-up*14);c.scale(1+up*.45,1+up*.45);c.rotate(s.over?(1.1-g.end)*5:s.air?up*.5*Math.sign(g.lean||1):-g.lean)
+     if(s.shield){c.strokeStyle='#ff9d5c';c.lineWidth=3;c.beginPath();c.arc(0,0,23,0,Math.PI*2);c.stroke()}
+     c.fillStyle='#a4553d';c.beginPath();c.roundRect(-13,-15,26,34,8);c.fill()
+     c.fillStyle='#713847';c.fillRect(-15,-13,3,31);c.fillRect(12,-13,3,31)
+     dot(c,0,1,10,'#d73140');dot(c,0,-3,8,'#ffe0bd');dot(c,0,-7,8.4,'#d73140',5.5);dot(c,0,-13,3.4,'#fff')
+     c.restore()
+   }
+   if(s.combo>1){
+     c.fillStyle='#17213fb3';c.beginPath();c.roundRect(w-98,h-36,88,26,13);c.fill()
+     c.fillStyle='#ffd273';c.font='17px Jua';c.textAlign='center';c.textBaseline='middle';c.fillText('연속 '+s.combo,w-54,h-23)
+     c.fillRect(w-88,h-13,68*s.warm/3.2,2.5)
+   }
+   juice.draw(c,dt,w);c.restore()
  })
  return <>
   <div className="game-score"><span>내려간 거리 <b>{shown}</b>m</span></div>

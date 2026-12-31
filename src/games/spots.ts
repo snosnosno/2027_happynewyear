@@ -8,7 +8,7 @@ const list:Spot[]=[
  {id:'clock',name:'열두시 맞히기',place:'시계탑 광장',dx:5,dz:-3,near:4.3},
  {id:'curling',name:'얼음 컬링',place:'별빛 빙판',dx:0,dz:0,near:6},
  {id:'sled',name:'눈썰매 타기',place:'소원 언덕',dx:0,dz:0,near:6},
- {id:'hop',name:'양 점프',place:'양떼 들판',dx:0,dz:0,near:6}
+ {id:'hop',name:'양떼 대질주',place:'양떼 들판',dx:0,dz:0,near:6}
 ]
 export const spots=list.map(s=>{
  const home=places.find(p=>p.name===s.place)??places[0]
