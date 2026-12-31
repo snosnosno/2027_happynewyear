@@ -218,7 +218,7 @@
 .remaining.final div:before,.remaining.final div:after{content:none}
 .remaining.calm div{animation:none!important}
 @keyframes tick{from{transform:scale(1.28)}}
-@keyframes slam{0%{transform:scale(2.5);opacity:0}45%{transform:scale(.9);opacity:1}70%{transform:scale(1.05)}100%{transform:none}}
+@keyframes slam{0%{transform:scale(2.2);opacity:.4}45%{transform:scale(.9);opacity:1}70%{transform:scale(1.05)}100%{transform:none}}
 .pulse{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
 .pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 44%,transparent 32%,#ff8a2bb0 120%);opacity:0;animation:glow .95s ease-out;--peak:calc(.5 + var(--n)*.12)}
 .pulse i{position:absolute;left:50%;top:44%;width:60vmin;height:60vmin;margin:-30vmin;border-radius:50%;border:calc(5px + var(--n)*2px) solid #ffd978;opacity:0;animation:wave .9s cubic-bezier(.1,.7,.4,1)}
