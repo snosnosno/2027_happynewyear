@@ -1,9 +1,9 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode} from 'react'
-import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
+import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,Lock,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
 import Wardrobe from './Wardrobe'
 import Credit from './Credit'
 import Welcome,{firstVisit} from './Welcome'
-import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions} from './model'
+import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions,isRoom} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
 import Minigames from './games/Minigames'
@@ -13,7 +13,7 @@ import {arrivals} from './copy'
 import {play,setMood,type Choice} from './fx'
 import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
-type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
+type Props={made:boolean;makeRoom:()=>void;leaveRoom:()=>void;profile:Profile;code:string;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
 type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
@@ -23,14 +23,15 @@ function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,chil
   </section></div>
 }
 const statusLabel:Record<Connection,string>={joining:'접속 중',waiting:'입장 대기 중',offline:'다시 연결 중',slow:'연결 지연',live:''}
-export default function Plaza({profile,store,sound:choice,change,toggleAll,code,exit}:Props){
+export default function Plaza({profile,store,sound:choice,change,toggleAll,code,exit,made,makeRoom,leaveRoom}:Props){
  const {music,effects:sound}=choice,audible=music||sound
+ const room=isRoom(code),group=room?'방 전체':'모임'
  const toggle=()=>change({music,effects:!sound})
  const host=useRef<HTMLDivElement>(null),engine=useRef<Game|null>(null),net=useRef<VillageLink|null>(null)
  const [light,setLight]=useState(false)
  const [phase,setPhase]=useState(Date.now()-midnight)
  const [panel,setPanel]=useState<Panel>(null)
- const [chat,openChat]=useState(false), [party,inParty]=useState(false)
+ const [chat,openChat]=useState(false), [party,inParty]=useState(room)
  const [msgs,setMsgs]=useState<Message[]>([])
  const [toast,setToast]=useState('')
  const [conn,setConn]=useState<{s:Connection,n:number}>({s:'joining',n:0})
@@ -102,6 +103,12 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  const showing=phase>=0&&phase<30000
  const quiet=(countdown||showing)&&!free
  useEffect(()=>{if(countdown||showing)setWelcome(false)},[countdown,showing])
+ // Whoever makes a room needs its link first.
+ const greeted=useRef(false)
+ useEffect(()=>{
+   if(!made||greeted.current||welcome||!ready||quiet)return
+   greeted.current=true;setPanel('party')
+ },[made,welcome,ready,quiet])
  const last=useRef<Mood>('plaza')
  const mood=last.current=moodAt(phase,current,panel==='game',last.current),after=phase>=0
  useEffect(()=>setMood(mood,after),[mood,after])
@@ -205,15 +212,15 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
    <div>{countdown?Math.ceil(-phase/1000):timeText(-phase)}</div></div>}
   {showing&&<div className="newdate"><img src="/clock.svg" alt=""/> 2027. 01. 01</div>}
   {!quiet&&<>
-   <button className="zone" onClick={()=>setPanel('map')} aria-label="마을 지도"><span><MapIcon/></span><div>{places[current]?.name??'마을 골목길'}<small className={conn.s}><i/>{conn.s==='live'?'마을에 '+conn.n+'명':statusLabel[conn.s]}</small></div></button>
+   <button className="zone" onClick={()=>setPanel('map')} aria-label="마을 지도"><span><MapIcon/></span><div>{places[current]?.name??'마을 골목길'}<small className={conn.s}><i/>{conn.s==='live'?(room?'비공개 방에 ':'마을에 ')+conn.n+'명':statusLabel[conn.s]}</small></div></button>
    <div className="corner">
      <button aria-label="친구 초대" className="circle" onClick={()=>setPanel('party')}><Users/></button>
      <button aria-label={audible?'소리 끄기':'소리 켜기'} className="circle" onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
-    <button className="chat-fold" aria-label={party?'모임 대화':'근처 대화'} onClick={()=>openChat(true)}>
-     <span><MessageCircle/> {party?'모임 대화':'근처 대화'} <ChevronRight/></span>
+    <button className="chat-fold" aria-label={party?group+' 대화':'근처 대화'} onClick={()=>openChat(true)}>
+     <span><MessageCircle/> {party?group+' 대화':'근처 대화'} <ChevronRight/></span>
      <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:'새해 인사 남기기'}<kbd>Enter</kbd></small>
     </button>
     <div className="touchstick" onPointerDown={stick} onPointerMove={stick} onLostPointerCapture={reset} onPointerCancel={reset} onPointerUp={reset}><i/></div>
@@ -230,9 +237,9 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
     {hint&&!light&&!welcome&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}
    {chat&&<section className="chatbox">
-    <header><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className={party?'chosen':''} onClick={()=>inParty(true)}>모임 {friends.length+1}</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
+    <header><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className={party?'chosen':''} onClick={()=>inParty(true)}>{group} {room?conn.n:friends.length+1}</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
     <div className="messages" ref={log} aria-live="polite">
-     <p>{party?'같은 코드로 들어온 친구들과만 이야기해요.':'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
+     <p>{party?room?'이 방에 있는 친구 모두에게 보여요.':'같은 코드로 들어온 친구들과만 이야기해요.':'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
      {rows.map(m=><div className="msg" key={m.id}>
       <bdi className={net.current?.id===m.from?'mine':''}>{m.name}</bdi><span>{m.text}</span>
       {m.from!==net.current?.id&&<button aria-label="대화 관리" onClick={()=>select(selected===m.id?'':m.id)}><Ellipsis size={18}/></button>}
@@ -248,7 +255,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
   <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
   {quiet&&<button className="circle corner" aria-label={audible?'소리 끄기':'소리 켜기'} onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
-  {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
+  {conn.s==='waiting'&&<div className="queue">{room?'마을 전체 정원이 찼어요.':'광장이 가득 찼어요.'} 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
   {panel==='wardrobe'&&<Wardrobe initial={profile} editing onBack={close} onSave={save}/>}
   {panel==='map'&&<Sheet extra="map-modal" title="마을 지도" close={close}>
     <div className="map-area">
@@ -256,16 +263,17 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
      {friends.map(p=><i key={p.id} className="dot friend" style={spot(p)} title={p.name}/>)}
      {net.current&&<i className="dot" style={spot(net.current.position)} title="내 위치"/>}
     </div>
-    <p>가고 싶은 곳을 누르면 바로 이동해요.<span className="legend"><i className="dot"/> 나 <i className="dot friend"/> 모임 친구</span></p>
+    <p>가고 싶은 곳을 누르면 바로 이동해요.<span className="legend"><i className="dot"/> 나 <i className="dot friend"/> {room?'방 친구':'모임 친구'}</span></p>
   </Sheet>}
   {panel==='faces'&&<Sheet title="어떤 표정을 지을까요?" close={close}>
     <div className="faces">{catalogs[5].map((n,i)=><button aria-pressed={profile.face===i} key={i} onClick={()=>save({...profile,face:i})}><span style={{backgroundPosition:i%3*50+'% '+Math.floor(i/3)*100+'%'}}/>{n}</button>)}</div>
   </Sheet>}
-  {panel==='party'&&<Sheet title="친구와 만나기" close={close}>
-    <p>링크를 보내 친구를 부르세요. 같은 코드로 들어오면 어디서든 모임 대화를 나눌 수 있어요.</p>
+  {panel==='party'&&<Sheet title={room?'비공개 방':'친구와 만나기'} close={close}>
+    <p>{room?'이 링크로 들어온 사람끼리만 서로 보여요. 채팅과 눈싸움도 방 안에서만 돼요. 링크를 아는 사람은 누구나 들어올 수 있어요.':'링크를 보내 친구를 부르세요. 같은 코드로 들어오면 어디서든 모임 대화를 나눌 수 있어요. 마을에는 다른 이웃도 함께 있어요.'}</p>
     <strong className="code-input">{code}</strong><button className="cta" onClick={share}>초대 링크 복사 <Copy/></button>
     <label className="setting">친구가 내 옆으로 이동하기<input type="checkbox" checked={follow} onChange={()=>{setFollow(!follow);if(net.current){net.current.follow=!follow;net.current.edit(profile)}}}/></label>
     {friends.map(p=><div className="setting" key={p.id}><bdi>{p.name}</bdi><button disabled={!p.follow} onClick={()=>go(p.x+.88,p.z)}>친구에게 가기</button></div>)}
+    {room?<button className="plain" onClick={leaveRoom}><LogOut/> 공개 마을로 가기</button>:<button className="plain" onClick={makeRoom}><Lock/> 우리끼리 비공개 방 만들기</button>}
   </Sheet>}
   {panel==='settings'&&<Sheet title="마을 설정" close={close}>
     <label className="setting">배경음악<input type="checkbox" checked={music} onChange={()=>change({music:!music,effects:sound})}/></label>
