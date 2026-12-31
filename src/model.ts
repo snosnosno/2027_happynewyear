@@ -48,11 +48,11 @@ export const lookKey=(p:Profile)=>[p.body,p.hat,p.coat,p.face].join(':')
 export const initial:Profile={name:'눈송이',body:6,hat:0,coat:0,face:1}
 export const spawn:Position={x:0,z:8,a:Math.PI,h:0,wave:false,act:0}
 export const places=[
- {name:'시계탑 광장', x:0,z:8,px:50,py:48},
- {name:'별빛 빙판',x:-20,z:-19,px:17,py:20},
- {name:'겨울 장터',x:-20,z:14,px:17,py:68},
- {name:'소원 언덕',x:20,z:-18,px:85,py:16},
- {name:'양떼 들판',x:20,z:14,px:84,py:57}
+ {name:'시계탑 광장', x:0,z:8},
+ {name:'별빛 빙판',x:-20,z:-19},
+ {name:'겨울 장터',x:-20,z:14},
+ {name:'소원 언덕',x:20,z:-18},
+ {name:'양떼 들판',x:20,z:14}
 ]
 export function distance(a:Pick<Position,'x'|'z'>,b:Pick<Position,'x'|'z'>) {return Math.hypot(a.x-b.x,a.z-b.z)}
 export const timeText=(ms:number)=>{

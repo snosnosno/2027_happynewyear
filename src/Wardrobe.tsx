@@ -227,7 +227,7 @@ export default function Wardrobe({ initial, editing, onBack, onSave }: Props) {
               {showError && <small role="alert" id="wardrobe-error">닉네임은 2~10자로 적어주세요.</small>}
             </div>
           </div>
-          <button type="submit" className="wardrobe-save">{editing ? '변경 사항 저장' : '광장에 들어가기'}<ArrowRight /></button>
+          <button type="submit" className="wardrobe-save">{editing ? '변경 사항 저장' : '마을로 들어가기'}<ArrowRight /></button>
         </div>
       </form>
     </div>
