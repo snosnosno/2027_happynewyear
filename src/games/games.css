@@ -35,6 +35,7 @@
 .stages .mold{padding:12px 4px 9px;font:400 16px Jua}
 .stage{display:block;width:100%;height:auto;margin-top:14px;border-radius:20px;touch-action:none;cursor:pointer}
 .stage.tall{width:auto;max-width:100%;height:min(60dvh,470px);margin:14px auto 0}
+.stage.lane{height:min(66dvh,640px)}
 .clock-face{display:block;width:100%;margin-top:8px;touch-action:none;font:400 23px Jua}
 .clock-face:active{transform:none}
 .clock-face svg{display:block;width:min(100%,40dvh);margin:0 auto 14px}
