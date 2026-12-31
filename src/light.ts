@@ -167,6 +167,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     }
     ctx.strokeStyle=border;ctx.lineWidth=Math.max(1.5,r*.116);ctx.stroke()
   }
+  const plates:(()=>void)[]=[]
   function actor(p:Player,self:boolean,stamp:number,photo:boolean,x:number,y:number){
     if(x< -50||x>w+50||y< -40||y>h+130)return
     const near=distance(p,me)<12
@@ -185,12 +186,14 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       ctx.font='24px sans-serif';ctx.textAlign='center';ctx.fillText(actions[p.act].emoji,0,0)
       ctx.restore()
     }
-    if(photo||!flags.labels)return
+    if(!flags.labels&&!photo)return
     const bubble=net.bubbles.get(p.id)
-    const spoken=bubble&&bubble.end>stamp
+    const spoken=!photo&&bubble&&bubble.end>stamp
     if(!self&&!p.friend&&!near&&!spoken)return
     const labelY=center-r-20
-    label((p.friend?'★ ':'')+p.name,x,labelY,134,self?'#08695e':ink,cream,13)
+    const name=()=>label((p.friend?'★ ':'')+p.name,x,labelY,134,self?'#08695e':ink,cream,13)
+    // In a picture the names go on last, over the midnight sky.
+    if(photo)plates.push(name);else name()
     if(spoken){
       const words=Array.from(bubble.msg)
       const first=words.slice(0,20).join('')
@@ -302,6 +305,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     }
     actor({...net.profile,...me,id:net.id,friend:false},true,stamp,photo,cx,cy)
     if(show(now))celebration(sec)
+    for(const name of plates.splice(0))name()
   }
   function updateStatus(now:number) {
     const nearest=places.reduce((a,b)=>distance(a,me)<distance(b,me)?a:b)
