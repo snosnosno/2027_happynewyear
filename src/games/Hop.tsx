@@ -1,6 +1,7 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {chime,play} from '../fx'
 import {field,flockSpeed,flockTime,heights,hopFlock,newFlock,sprintTime,starsForFever,stepFlock} from './runs'
+import type {Playing} from './Minigames'
 import {createJuice,star} from './juice'
 import {dot,useKeys,useStage} from './stage'
 const {w,h,ground}=field
@@ -14,24 +15,30 @@ function sheep(c:CanvasRenderingContext2D,x:number,y:number,s:number,stride:numb
  c.fillStyle=red?'#ffc83d':'#d73140';c.fillRect(12,-1,13,5);dot(c,22,6,3.4,'#ffc83d')
  c.restore()
 }
-export default function Hop({done}:{done:(n:number)=>void}){
+export default function Hop({done,progress}:Playing){
  const [shown,show]=useState({score:0,left:flockTime})
- const g=useRef({s:newFlock(),juice:createJuice(),trail:[] as {t:number;y:number}[],end:0,ended:false,streak:0,sprint:false}).current
- const jump=()=>{if(hopFlock(g.s)){play('hop');g.juice.burst(field.sheep-14,ground-g.s.y,'#eaf1ff',6,70)}}
+ const g=useRef({s:newFlock(),juice:createJuice(),trail:[] as {t:number;y:number}[],end:0,ended:false,streak:0,sprint:false,flip:0,clears:0}).current
+ useEffect(()=>progress(shown.score),[shown.score])
+ const jump=()=>{if(hopFlock(g.s)){play('hop');if(g.s.jumps===2)g.flip=.42;g.juice.burst(field.sheep-14,ground-g.s.y,'#eaf1ff',6,70)}}
  useKeys((code,repeat)=>{if(code==='Space'||code==='ArrowUp'){if(!repeat)jump();return true}})
  const canvas=useStage(w,h,(c,dt)=>{
    if(g.ended)return
    const {s,juice}=g
    if(s.over&&(g.end-=dt)<=0){g.ended=true;done(s.score);return}
    // Fixed small steps keep fast runs fair on slow phones.
-   for(let i=0;i<3&&!s.over;i++)for(const e of stepFlock(s,dt/3,Math.random)){
+   const go=juice.time(dt)
+   g.flip=Math.max(0,g.flip-go)
+   for(let i=0;i<3&&go&&!s.over;i++)for(const e of stepFlock(s,go/3,Math.random)){
      const y=ground-20-e.y
      if(e.kind==='star'){g.streak++;chime(true,g.streak%9);juice.burst(e.x,y,'#ffd25a',7,90);juice.say(e.x,y-16,'+'+e.points,'#ffe28a',16)}
-     if(e.kind==='clear'){juice.say(field.sheep+18,y-34,'+'+e.points,'#fff',18)}
+     if(e.kind==='clear'){
+       juice.say(field.sheep+18,y-34,'+'+e.points,'#fff',18)
+       if(++g.clears%10===0){chime(true,7);juice.burst(field.sheep,y,'#9ff0d0',18,170);juice.say(w/2,112,g.clears+'개 연속으로 넘었어요!','#9ff0d0',22)}
+     }
      if(e.kind==='lamb'){chime(true,6);play('lamb');juice.burst(e.x,y,'#fff',14);juice.say(field.sheep,y-44,'아기 양 합류! ×'+(1+s.lambs),'#9ff0d0',20)}
      if(e.kind==='fever'){chime(true,8);play('bleat');juice.hit(6);juice.burst(field.sheep,y,'#ff5a6e',26,190);juice.say(w/2,84,'붉은 양 변신! 다 부숴요!','#ff9aa8',27)}
      if(e.kind==='smash'){play('smash');juice.hit(7);juice.burst(e.x,y,'#c4744f',16,200);juice.say(e.x,y-30,'+'+e.points,'#ffb3bd',22)}
-     if(e.kind==='hurt'){g.streak=0;play('smash');juice.hit(9);juice.burst(field.sheep,y,'#fff',16,170);juice.say(field.sheep+30,y-44,s.lambs?'앗, 아기 양이 도망갔어요':'마지막 기회예요!','#ffb3bd',20)}
+     if(e.kind==='hurt'){g.streak=0;g.clears=0;play('smash');juice.hit(9);juice.burst(field.sheep,y,'#fff',16,170);juice.say(field.sheep+30,y-44,s.lambs?'앗, 아기 양이 도망갔어요':'마지막 기회예요!','#ffb3bd',20)}
      if(e.kind==='over'){g.end=1.1;play('crash');juice.hit(12);juice.burst(field.sheep,y,'#fff',24,200);juice.say(w/2,90,'쿵!','#fff',34)}
      if(e.kind==='home'){g.end=1.6;chime(true,8);juice.burst(w/2,100,'#ffd25a',40,240);juice.say(w/2,90,'무사히 도착! 양떼 보너스 +'+e.points,'#ffe28a',26)}
      if(e.kind==='land')juice.burst(field.sheep-6,ground,'#e6eeff',4,50)
@@ -82,7 +89,7 @@ export default function Hop({done}:{done:(n:number)=>void}){
      sheep(c,field.sheep-32-i*17,y,.56,y?.7:Math.sin(gait*1.3+i),0,red)
    }
    dot(c,field.sheep,ground+4,24-s.y*.12,'#8fa5cc88',5)
-   if(!blink)sheep(c,field.sheep,s.y,red?1.22:1,s.jumps?.7:Math.sin(gait),s.over&&!s.home?Math.min(1.5,(1.1-g.end)*5):s.jumps===2?-s.vy*.0011-.15:-s.vy*.0006,red)
+   if(!blink)sheep(c,field.sheep,s.y,red?1.22:1,s.jumps?.7:Math.sin(gait),s.over&&!s.home?Math.min(1.5,(1.1-g.end)*5):g.flip?(1-g.flip/.42)*Math.PI*2:-s.vy*.0006,red)
    // The star gauge drains while the flock is red.
    c.fillStyle='#17213fa6';c.beginPath();c.roundRect(12,12,122,16,8);c.fill()
    c.fillStyle=red?'#ff5a6e':'#ffc83d';const fill=red?s.red/5:s.stars/starsForFever

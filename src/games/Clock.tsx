@@ -1,13 +1,15 @@
 import {useEffect,useRef,useState} from 'react'
 import {chime,play} from '../fx'
 import {clockRounds,clockScore,handAt,offHour} from './rules'
+import type {Playing} from './Minigames'
 import {useKeys} from './stage'
-export default function Clock({done}:{done:(n:number)=>void}){
+export default function Clock({done,progress}:Playing){
  const [rounds]=useState(()=>clockRounds(Math.random))
  const [round,setRound]=useState(0),[total,setTotal]=useState(0),[streak,setStreak]=useState(0)
  const [said,say]=useState<{text:string;mood:'great'|'good'|'bad'}|null>(null)
  const hand=useRef<SVGGElement>(null),turn=useRef(0),running=useRef(false),timer=useRef(0),sum=useRef(0),row=useRef(0)
  const now=rounds[round]
+ useEffect(()=>progress(total),[total])
  useEffect(()=>{
    // Start well away from the called hour, so there is time to read it.
    const goal=(now.back?1-now.hour/12:now.hour/12)%1,from=goal-(.55+Math.random()*.3),began=performance.now()
@@ -52,7 +54,7 @@ export default function Clock({done}:{done:(n:number)=>void}){
  return <>
   <div className="game-score"><span>{round+1} / {rounds.length} · <b>{total}</b>점{streak>1&&<em>{streak}번 연속!</em>}</span></div>
   <p className="clock-call" key={round}><strong>{now.hour}시</strong>에 멈추세요<small>{now.call}</small></p>
-  <button className={'clock-face '+(said?.mood??'')} aria-label={now.hour+'시에 시곗바늘 멈추기'} onPointerDown={e=>{e.preventDefault();stop()}} onClick={e=>{if(e.detail===0)stop()}}>
+  <button className={'clock-face '+(said?.mood??'')+(now.double?' finale':'')} aria-label={now.hour+'시에 시곗바늘 멈추기'} onPointerDown={e=>{e.preventDefault();stop()}} onClick={e=>{if(e.detail===0)stop()}}>
    <svg viewBox="0 0 200 200" aria-hidden="true">
     <circle cx="100" cy="100" r="96" fill={now.double?'#b3202f':'#713847'}/><circle cx="100" cy="100" r="86" fill={now.fog?'#d9dfec':'#ffe9ae'}/>
     <path d="M100 100L88.3 16.8A84 84 0 0 1 111.7 16.8Z" fill="#d7314040" transform={'rotate('+goal+' 100 100)'}/>
@@ -61,6 +63,7 @@ export default function Clock({done}:{done:(n:number)=>void}){
       <text x={100+Math.sin(a)*66} y={101-Math.cos(a)*66} textAnchor="middle" dominantBaseline="middle" fontSize={on?25:15} fontFamily="Fredoka" fontWeight="600" fill={on?'#d73140':'#8d4928'}>{i||12}</text></g>})}
     <g ref={hand}><path d="M96 108L98 22L100 17L102 22L104 108Z" fill="#212d48"/></g><circle cx="100" cy="100" r="8" fill="#d73140"/>
    </svg>
+   {said?.mood==='great'&&<div className="sparks" aria-hidden="true">{Array.from({length:16},(_,i)=><i key={i} style={{rotate:i*22.5+'deg'}}/>)}</div>}
    <span role="status">{said?.text??'눌러서 멈추기'}</span>
   </button>
  </>

@@ -1,12 +1,14 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {chime,play} from '../fx'
 import {flightTime,newSled,sledMetres,slope,stepSled} from './runs'
+import type {Playing} from './Minigames'
 import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
 const {w,h,sled}=slope
-export default function Sled({done}:{done:(n:number)=>void}){
+export default function Sled({done,progress,rivals}:Playing){
  const [shown,show]=useState(0)
- const g=useRef({s:newSled(),juice:createJuice(),lean:0,finger:null as number|null,keys:{l:false,r:false},end:0,ended:false,mark:0,swish:0}).current
+ const g=useRef({s:newSled(),juice:createJuice(),lean:0,finger:null as number|null,keys:{l:false,r:false},end:0,ended:false,mark:0,swish:0,at:0}).current
+ useEffect(()=>progress(shown),[shown])
  useKeys(code=>{
    if(code==='ArrowLeft'||code==='KeyA'){g.keys.l=true;return true}
    if(code==='ArrowRight'||code==='KeyD'){g.keys.r=true;return true}
@@ -16,11 +18,12 @@ export default function Sled({done}:{done:(n:number)=>void}){
    if(g.ended)return
    const {s,juice}=g
    if(s.over&&(g.end-=dt)<=0){g.ended=true;done(sledMetres(s));return}
+   const go=juice.time(dt)
    const dir=Number(g.keys.r)-Number(g.keys.l)
-   for(let i=0;i<3&&!s.over;i++){
-     const step=slope.steer*dt/3,move=dir||(g.finger===null||!step?0:(g.finger-s.x)/step)
+   for(let i=0;i<3&&go&&!s.over;i++){
+     const step=slope.steer*go/3,move=dir||(g.finger===null||!step?0:(g.finger-s.x)/step)
      const was=s.x
-     for(const e of stepSled(s,dt/3,move,Math.random)){
+     for(const e of stepSled(s,go/3,move,Math.random)){
        if(e.kind==='star'){chime(true,s.combo-1);juice.burst(e.x,e.y,'#ffc12e',9);juice.say(e.x,e.y+34,'+'+e.points+'m','#ffe28a',18)}
        if(e.kind==='near'){chime(true,s.combo-1);juice.say(e.x,sled+42,'아슬아슬! +'+e.points+'m','#9ff0d0',19)}
        if(e.kind==='fly'){chime(true,s.combo-1);juice.say(e.x,sled+46,'나무 위로! +'+e.points+'m','#bfe0ff',19)}
@@ -44,6 +47,17 @@ export default function Sled({done}:{done:(n:number)=>void}){
    for(let i=0;i<9;i++){
      const y=((i*57-s.run)%(h+40)+h+40)%(h+40)-20,x=(i*97)%w
      c.beginPath();c.moveTo(x,y);c.lineTo(x+18,y+3);c.stroke()
+   }
+   // Each record on the board is a finish tape across the slope. Bonus metres pull it closer.
+   g.at+=(s.run/12+s.bonus-g.at)*Math.min(1,dt*9)
+   for(const r of rivals){
+     const y=sled+(r.score-g.at)*12
+     if(y<-20||y>h+30)continue
+     c.strokeStyle=r.place?'#d73140':'#1c6350';c.lineWidth=4;c.setLineDash([12,8]);c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();c.setLineDash([])
+     const text=(r.place?r.place+'위 ':'')+r.name
+     c.font='15px Jua';c.textBaseline='middle';c.textAlign='left'
+     const wide=Math.min(150,c.measureText(text).width)
+     c.fillStyle=r.place?'#d73140':'#1c6350';c.beginPath();c.roundRect(8,y-27,wide+18,24,8);c.fill();c.fillStyle='#fff';c.fillText(text,17,y-14,150)
    }
    const up=s.air>0?Math.sin((1-s.air/flightTime)*Math.PI):0
    if(!s.air){c.strokeStyle='#b4c7e8';c.lineWidth=2.5;for(const k of [-6,6]){c.beginPath();c.moveTo(s.x+k,sled-8);c.lineTo(s.x+k-g.lean*70,0);c.stroke()}}
