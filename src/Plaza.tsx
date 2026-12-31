@@ -42,8 +42,12 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  const [selected,select]=useState('')
  const [reduced,reduce]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
  const [low,setLow]=useState(false)
+ const [chase,setChase]=useState(()=>{
+   try{const v=localStorage.getItem('village27.chase');if(v)return v==='on'}catch{}
+   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ })
  const timer=useRef(0)
- const flags=useRef({paused:false,reduced,labels:true,free:false,low})
+ const flags=useRef({paused:false,reduced,labels:true,free:false,low,chase})
  const log=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null)
  const [hint,showHint]=useState(true)
  const [welcome,setWelcome]=useState(firstVisit)
@@ -107,6 +111,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  flags.current.labels=!quiet&&!photo
  flags.current.free=free
  flags.current.low=low
+ flags.current.chase=chase
  useEffect(()=>{if(blocked){engine.current?.stop();setActing(false)}},[blocked])
  useEffect(()=>{
    const key=(e:KeyboardEvent)=>{
@@ -265,6 +270,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
   {panel==='settings'&&<Sheet title="마을 설정" close={close}>
     <label className="setting">배경음악<input type="checkbox" checked={music} onChange={()=>change({music:!music,effects:sound})}/></label>
     <label className="setting">효과음<input type="checkbox" checked={sound} onChange={toggle}/></label>
+    {!light&&<label className="setting">걸을 때 시점 자동 회전<input type="checkbox" checked={chase} onChange={()=>{setChase(!chase);try{localStorage.setItem('village27.chase',chase?'off':'on')}catch{}}}/></label>}
     <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
     <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>
     <label className="setting">가벼운 2D 지도 모드<input type="checkbox" checked={light} onChange={()=>setLight(!light)}/></label>
