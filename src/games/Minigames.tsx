@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type RefObject} from 'react'
 import {Medal,Megaphone,Play,RotateCcw,Snowflake,X} from 'lucide-react'
 import type {Game} from '../game'
 import type {VillageLink} from '../link'
-import {chime} from '../fx'
+import {play as sound} from '../fx'
 import {nearSpot,spots,type GameId} from './spots'
 import {cooldown,feverAfter,type Stage} from './rules'
 import {Bake,Fish} from './Buns'
@@ -30,7 +30,7 @@ function Result({id,score,unit,goals,boast,again,net,announce}:Common&{id:GameId
  const [fresh]=useState(()=>record(id,score))
  const [told,tell]=useState(false)
  const medal=earned(goals,score)
- useEffect(()=>{chime(medal>0,medal*2+2)},[])
+ useEffect(()=>sound(medal?'cheer':'almost'),[])
  return <div className="game-result">
   <div className={'medal '+(shades[medal-1]??'none')}><Medal/><span>{medal?medals[medal-1]+'!':'메달까지 조금만 더!'}</span></div>
   <strong>{score}<small>{unit}</small></strong>
@@ -66,7 +66,7 @@ const games:Record<GameId,Entry>={
 function Table({id,close,...rest}:Common&{id:GameId;close:()=>void}){
  const [step,setStep]=useState<'intro'|'play'|'end'>('intro'),[score,setScore]=useState(0)
  const {intro,Play:Stage,start,unit,goals,boast}=games[id],top=best(id),got=earned(goals,top)
- const begin=()=>setStep('play')
+ const begin=()=>{sound('begin');setStep('play')}
  return <Dialog title={spots.find(s=>s.id===id)!.name} close={close}>
   {step==='intro'&&<>{intro}<div className="goals">{goals.map((n,i)=><span key={n} className={shades[i]+(got>i?' got':'')}><Medal/>{n}{unit}</span>)}</div>{top>0&&<p>최고 기록 {top}{unit}</p>}<button className="cta" autoFocus onClick={begin}><Play/> {start}</button></>}
   {step==='play'&&<Stage done={n=>{setScore(n);setStep('end')}}/>}

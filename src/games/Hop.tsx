@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
 import {field,flockSpeed,flockTime,heights,hopFlock,newFlock,sprintTime,starsForFever,stepFlock} from './runs'
 import {createJuice,star} from './juice'
 import {dot,useKeys,useStage} from './stage'
@@ -17,7 +17,7 @@ function sheep(c:CanvasRenderingContext2D,x:number,y:number,s:number,stride:numb
 export default function Hop({done}:{done:(n:number)=>void}){
  const [shown,show]=useState({score:0,left:flockTime})
  const g=useRef({s:newFlock(),juice:createJuice(),trail:[] as {t:number;y:number}[],end:0,ended:false,streak:0,sprint:false}).current
- const jump=()=>{if(hopFlock(g.s)){chime(true,g.s.jumps-1);g.juice.burst(field.sheep-14,ground-g.s.y,'#eaf1ff',6,70)}}
+ const jump=()=>{if(hopFlock(g.s)){play('hop');g.juice.burst(field.sheep-14,ground-g.s.y,'#eaf1ff',6,70)}}
  useKeys((code,repeat)=>{if(code==='Space'||code==='ArrowUp'){if(!repeat)jump();return true}})
  const canvas=useStage(w,h,(c,dt)=>{
    if(g.ended)return
@@ -28,11 +28,11 @@ export default function Hop({done}:{done:(n:number)=>void}){
      const y=ground-20-e.y
      if(e.kind==='star'){g.streak++;chime(true,g.streak%9);juice.burst(e.x,y,'#ffd25a',7,90);juice.say(e.x,y-16,'+'+e.points,'#ffe28a',16)}
      if(e.kind==='clear'){juice.say(field.sheep+18,y-34,'+'+e.points,'#fff',18)}
-     if(e.kind==='lamb'){chime(true,6);juice.burst(e.x,y,'#fff',14);juice.say(field.sheep,y-44,'아기 양 합류! ×'+(1+s.lambs),'#9ff0d0',20)}
-     if(e.kind==='fever'){chime(true,8);juice.hit(6);juice.burst(field.sheep,y,'#ff5a6e',26,190);juice.say(w/2,84,'붉은 양 변신! 다 부숴요!','#ff9aa8',27)}
-     if(e.kind==='smash'){chime(false);juice.hit(7);juice.burst(e.x,y,'#c4744f',16,200);juice.say(e.x,y-30,'+'+e.points,'#ffb3bd',22)}
-     if(e.kind==='hurt'){g.streak=0;chime(false);juice.hit(9);juice.burst(field.sheep,y,'#fff',16,170);juice.say(field.sheep+30,y-44,s.lambs?'앗, 아기 양이 도망갔어요':'마지막 기회예요!','#ffb3bd',20)}
-     if(e.kind==='over'){g.end=1.1;chime(false);juice.hit(12);juice.burst(field.sheep,y,'#fff',24,200);juice.say(w/2,90,'쿵!','#fff',34)}
+     if(e.kind==='lamb'){chime(true,6);play('lamb');juice.burst(e.x,y,'#fff',14);juice.say(field.sheep,y-44,'아기 양 합류! ×'+(1+s.lambs),'#9ff0d0',20)}
+     if(e.kind==='fever'){chime(true,8);play('bleat');juice.hit(6);juice.burst(field.sheep,y,'#ff5a6e',26,190);juice.say(w/2,84,'붉은 양 변신! 다 부숴요!','#ff9aa8',27)}
+     if(e.kind==='smash'){play('smash');juice.hit(7);juice.burst(e.x,y,'#c4744f',16,200);juice.say(e.x,y-30,'+'+e.points,'#ffb3bd',22)}
+     if(e.kind==='hurt'){g.streak=0;play('smash');juice.hit(9);juice.burst(field.sheep,y,'#fff',16,170);juice.say(field.sheep+30,y-44,s.lambs?'앗, 아기 양이 도망갔어요':'마지막 기회예요!','#ffb3bd',20)}
+     if(e.kind==='over'){g.end=1.1;play('crash');juice.hit(12);juice.burst(field.sheep,y,'#fff',24,200);juice.say(w/2,90,'쿵!','#fff',34)}
      if(e.kind==='home'){g.end=1.6;chime(true,8);juice.burst(w/2,100,'#ffd25a',40,240);juice.say(w/2,90,'무사히 도착! 양떼 보너스 +'+e.points,'#ffe28a',26)}
      if(e.kind==='land')juice.burst(field.sheep-6,ground,'#e6eeff',4,50)
    }

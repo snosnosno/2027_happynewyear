@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
 import {bakeTime,bunFactor,feverAfter,feverTime,pour,stageOf,type Bun,type Stage} from './rules'
 const stageName:Record<Stage,string>={empty:'빈 틀',raw:'굽는 중',gold:'노릇노릇, 꺼내세요',burnt:'탔어요',gone:'빈 틀'}
 export function Fish(){
@@ -18,7 +18,7 @@ export function Bake({done}:{done:(n:number)=>void}){
  const report=(t:number)=>setHud({score:run.score,combo:run.combo,gauge:run.gauge,fever:run.feverEnd>t})
  useEffect(()=>{
    began.current=performance.now()
-   buns.current=Array.from({length:6},()=>pour(0,Math.random))
+   buns.current=Array.from({length:6},()=>pour(0,Math.random));play('sizzle')
    let frame=0,key=''
    const tick=()=>{
      const t=(performance.now()-began.current)/1000
@@ -62,6 +62,7 @@ export function Bake({done}:{done:(n:number)=>void}){
      return
    }else run.combo=0
    chime(good,b.royal?8:run.combo%9)
+   play('sizzle')
    setFlash(f=>({...f,[i]:{text,n:++n.current,good}}));report(t)
    if(!(good&&run.feverEnd===t+feverTime))buns.current[i]=pour(t,Math.random,run.feverEnd>t)
  }

@@ -4,7 +4,7 @@ import {ArrowRight,ChevronRight,Volume2,VolumeX,UserRoundPlus, X,Clock3} from 'l
 import {opening} from './copy'
 import {initial,midnight,timeText,validProfile,type Profile} from './model'
 import {inviteCode} from './link'
-import {enableSound} from './fx'
+import {keepSound,play,setMood,setSound,type Choice} from './fx'
 import Credit from './Credit'
 import './style.css'
 
@@ -18,21 +18,41 @@ function saved(){
  }catch{}
  return {...initial,name:''}
 }
+const soundKey='village27.sound'
+// Sound is on until the visitor turns it off. The choice is kept in this browser.
+function savedSound():Choice{
+ try{
+   const s=JSON.parse(localStorage.getItem(soundKey)||'null')
+   if(typeof s?.music==='boolean'&&typeof s?.effects==='boolean')return s
+ }catch{}
+ return {music:true,effects:true}
+}
 function App(){
  const [profile,setProfile]=useState(saved)
  const [left,setLeft]=useState(midnight-Date.now())
  const after=left<=0
  useEffect(()=>{const i=setInterval(()=>setLeft(midnight-Date.now()),1000);return ()=>clearInterval(i)},[])
  const [mode,setMode]=useState<'start'|'wardrobe'|'village'>('start')
- const [sound,setSound]=useState(false)
+ const [sound,choose]=useState(savedSound),audible=sound.music||sound.effects
+ const latest=useRef(sound);latest.current=sound
  const [invite,showInvite]=useState(false)
  const [team,setTeam]=useState(supplied&&/^[A-Z0-9]{8}$/.test(supplied)?supplied:'')
  const [entry,setEntry]=useState('')
  const [error,setError]=useState('')
  const code=useRef(inviteCode())
- const toggle=()=>{
-    enableSound(!sound);setSound(!sound)
+ const change=(next:Choice)=>{
+    setSound(next);choose(next);try{localStorage.setItem(soundKey,JSON.stringify(next))}catch{}
  }
+ const toggle=()=>change({music:!audible,effects:!audible})
+ useEffect(()=>keepSound(()=>latest.current),[])
+ // The village picks its own songs. Everything before it shares the title song.
+ useEffect(()=>{if(mode!=='village')setMood('title')},[mode])
+ useEffect(()=>{
+   // Game boards answer with their own sounds.
+   const tap=(e:MouseEvent)=>{if((e.target as HTMLElement)?.closest?.('button,a,input[type=checkbox]')&&!(e.target as HTMLElement).closest('.griddle,.clock-face,.toss'))play('tap')}
+   document.addEventListener('click',tap)
+   return ()=>document.removeEventListener('click',tap)
+ },[])
  const store=(p:Profile)=>{
    setProfile(p);try{localStorage.setItem('village27.me',JSON.stringify(p))}catch{}
  }
@@ -42,11 +62,11 @@ function App(){
  },[])
  const loading=<div className="load"><Clock3 size={56}/><p>마을에 불을 켜고 있어요</p></div>
  if(mode==='wardrobe')return <Suspense fallback={loading}><Wardrobe initial={profile} editing={false} onBack={()=>setMode('start')} onSave={p=>{store(p);setMode('village')}}/></Suspense>
- if(mode==='village')return <Suspense fallback={loading}><Plaza profile={profile} store={store} code={team||code.current} sound={sound} toggle={toggle} exit={()=>setMode('start')}/></Suspense>
+ if(mode==='village')return <Suspense fallback={loading}><Plaza profile={profile} store={store} code={team||code.current} sound={sound} change={change} toggleAll={toggle} exit={()=>setMode('start')}/></Suspense>
  const words=opening(left,!!team)
  return <main className="intro">
     <div className="intro-bg"/><div className="flakes" aria-hidden/>
-    <button aria-label={sound?'소리 끄기':'소리 켜기'} className="circle intro-mute" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>
+    <button aria-label={audible?'소리 끄기':'소리 켜기'} className="circle intro-mute" onClick={toggle}>{audible?<Volume2/>:<VolumeX/>}</button>
     <section className="invite">
       <div className="event-date"><img src="/clock.svg" alt=""/>2026. 12. 31 <ArrowRight/> 2027. 01. 01</div>
       <h1>열두시 마을</h1>

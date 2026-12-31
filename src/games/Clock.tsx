@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
 import {clockRounds,clockScore,handAt,offHour} from './rules'
 import {useKeys} from './stage'
 export default function Clock({done}:{done:(n:number)=>void}){
@@ -12,11 +12,14 @@ export default function Clock({done}:{done:(n:number)=>void}){
    // Start well away from the called hour, so there is time to read it.
    const goal=(now.back?1-now.hour/12:now.hour/12)%1,from=goal-(.55+Math.random()*.3),began=performance.now()
    running.current=true
-   let frame=0
+   let frame=0,passed=0
    const tick=()=>{
      if(!running.current)return
      const t=(performance.now()-began)/1000
      turn.current=handAt(now,from,t)
+     // One tick for every two minutes the hand sweeps over.
+     const mark=Math.floor(turn.current*30)
+     if(mark!==passed){passed=mark;play('tick',.7)}
      hand.current?.setAttribute('transform','rotate('+turn.current*360+' 100 100)')
      // In the fog the hand fades out shortly before the called hour.
      const ahead=(((now.hour/12-turn.current)%1)+1)%1
