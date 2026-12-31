@@ -30,6 +30,11 @@ export function unpackPlayer(data:CompactPlayer|Player):Player{
  const [id,name,body,hat,coat,face,x,z,h,a,flags]=data
  return {id,name,body,hat,coat,face,x,z,h,a,wave:!!(flags&1),act:readAction({act:flags>>3,wave:!!(flags&1)}),friend:!!(flags&2),follow:!!(flags&4)}
 }
+// A party code has 8 characters and meets in the public village. A private room
+// code has 10, so a link or a typed code always says which one it opens.
+export const partyLength=8,roomLength=10
+export const validCode=(s:unknown):s is string=>typeof s==='string'&&/^(?:[A-Z0-9]{8}|[A-Z0-9]{10})$/.test(s)
+export const isRoom=(code:string)=>code.length===roomLength
 export type Message = {id:string;from:string; name:string; text:string; party:boolean; at:number}
 export const midnight=Date.UTC(2026,11,31,15,0,0)
 export const catalogs:string[][]=[
