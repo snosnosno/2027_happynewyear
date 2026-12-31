@@ -5,6 +5,7 @@ import {opening} from './copy'
 import {initial,isRoom,midnight,roomLength,timeText,validCode,validProfile,type Profile} from './model'
 import {inviteCode} from './link'
 import {keepSound,play,setMood,setSound,type Choice} from './fx'
+import {countVisits} from './visits'
 import Credit from './Credit'
 import './style.css'
 
@@ -105,4 +106,5 @@ function App(){
     </div>}
  </main>
 }
+countVisits()
 createRoot(document.getElementById('root')!).render(<App/>)
