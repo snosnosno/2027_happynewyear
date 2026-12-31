@@ -4,7 +4,10 @@ import { createVillage } from './village'
 import { createFestival } from './festival'
 import { midnight,spawn,lookKey,distance,type Profile } from './model'
 import { tickSound } from './fx'
+import { createSigns } from './games/signs'
+import { createSnow } from './games/snow'
 import type { VillageLink } from './link'
+import { actionKey,performer } from './actions'
 type Puppet=ReturnType<typeof createAvatar>
 type Model={avatar:Puppet;key:string;tag:HTMLDivElement;name:HTMLElement;message:HTMLElement;shadow:T.Mesh;near:boolean}
 export type Game=ReturnType<typeof startGame>
@@ -21,13 +24,15 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  el.append(canvas)
  const controller=new AbortController()
  const signal=controller.signal
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.06,190)
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
+ const signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
  const me=net.position
  const stick={x:0,z:0}
+ const action=performer(me)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.014,hop=0,vy=0,waveEnd=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.1,reach=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
  let take:((blob:Blob|null)=>void)|null=null
@@ -100,9 +105,16 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      inView(actor.root,shade);actor.update(t+i*.35,true,sec<12)
    })
  }
+ // Snow can also be thrown at the decorative residents.
+ function cast(){
+   return locals.flatMap(p=>{
+     const m=models.get(p.id)
+     return m?[{id:p.id,x:m.avatar.root.position.x,z:m.avatar.root.position.z}]:[]
+   })
+ }
  function jump(){if(!flags.paused&&hop<=0)vy=5.2}
- function wave(){waveEnd=performance.now()+2300}
- const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE']
+ function act(id:number){action.start(id);changeAt=performance.now()+350}
+ const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6']
  function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
  window.addEventListener('blur',stop,{signal})
  window.addEventListener('keydown',e=>{
@@ -111,15 +123,30 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
    e.preventDefault();pressed.add(e.code)
    if(e.code==='Space'&&!e.repeat)jump()
-   if(e.code==='KeyE')wave()
+   if(!e.repeat&&actionKey(e.code))act(actionKey(e.code))
  },{signal})
  window.addEventListener('keyup',e=>pressed.delete(e.code),{signal})
+ // Two fingers on the scene zoom, matching the mouse wheel.
+ const touches=new Map<number,{x:number;y:number}>()
+ const spread=()=>{const [a,b]=touches.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+ const lift=(e:PointerEvent)=>{touches.delete(e.pointerId)}
+ canvas.addEventListener('lostpointercapture',lift,{signal})
  canvas.addEventListener('pointerdown',e=>{
     if(flags.paused)return
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
+    if(touches.size>1){pointer=null;canvas.setPointerCapture(e.pointerId);return}
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0}
     canvas.setPointerCapture(e.pointerId)
  },{signal})
  canvas.addEventListener('pointermove',e=>{
+   const touch=touches.get(e.pointerId)
+   if(touch&&touches.size===2&&!flags.paused){
+     const before=spread()
+     touch.x=e.clientX;touch.y=e.clientY
+     zoom=clamp(zoom*before/Math.max(1,spread()),.6,1.8)
+     return
+   }
+   if(touch){touch.x=e.clientX;touch.y=e.clientY}
    if(!pointer||e.pointerId!==pointer.id||flags.paused)return
    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
    pointer.dx+=Math.abs(dx);pointer.dy+=Math.abs(dy)
@@ -137,7 +164,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    pointer=null
  },{signal})
  canvas.addEventListener('pointercancel',()=>{pointer=null},{signal})
- canvas.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.001,.69,1.6)},{signal,passive:true})
+ canvas.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.001,.6,1.8)},{signal,passive:true})
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()},{signal})
  const key=(a:string,b:string)=>Number(pressed.has(a)||pressed.has(b))
  function move(dt:number,stamp:number){
@@ -159,22 +186,25 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      changeAt=stamp+550
    }
    if(vy!==0||hop){hop=Math.max(0,hop+vy*dt-7*dt*dt);vy=hop?vy-14*dt:0;changeAt=stamp+500}
-   me.h=hop;me.wave=stamp<waveEnd
-   if(me.wave)changeAt=stamp+350
+   const before=me.act
+   me.h=hop;action.update(stamp,walking||hop>0)
+   if(me.act!==before)changeAt=stamp+350
    if(stamp-sendTime>(stamp<changeAt?90:2200)){net.move();sendTime=stamp}
    return walking
  }
  const hit=new T.Vector3(),back=new T.Vector3(),target=new T.Vector3()
- function aim(show:number){
-   camera.fov=portrait?66:54
+ function aim(show:number,dt:number){
+   // Wide while walking, then back to the lens the midnight show is framed for.
+   camera.fov=mix(portrait?76:63,portrait?66:54,show)
    camera.updateProjectionMatrix()
-   let d=mix((portrait?9.2:4.72)*zoom,portrait?11.5:7.38,show)
+   let d=mix((portrait?9.8:6.2)*zoom,portrait?11.5:7.38,show)
    const tilt=mix(pitch-(portrait?.075:0),portrait?-.22:-.325,show)
    back.set(Math.sin(yaw),0,Math.cos(yaw))
    for(let q=.65;q<d;q+=.33){
      hit.set(me.x,0,me.z).addScaledVector(back,q)
-     if(village.blocked(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
+     if(village.hides(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
    }
+   d=reach=reach?mix(reach,d,1-Math.exp((d<reach?-20:-4)*dt)):d
    target.set(me.x,(portrait?2.83:1.84)+show*(portrait?.83:1.27),me.z)
    camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
    camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
@@ -190,12 +220,12 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    shadow.visible=root.visible=!hidden
    return !hidden
  }
- function mark(m:Model,id:string,p:Profile,dist:number,friend=false){
+ function mark(m:Model,id:string,p:Profile,dist:number,act:number,friend=false){
     const tag=m.tag
     const msg=net.bubbles.get(id)
     const active=msg&&msg.end>performance.now()
     if(!flags.labels||!p.name||dist>17||(!active&&dist>10&&!friend)){tag.hidden=true;return}
-    marker.copy(m.avatar.root.position);marker.y+=2.04
+    marker.copy(m.avatar.root.position);marker.y+=act===3?1.15:act===2?1.86:2.04
     marker.project(camera)
     if(marker.z>=1||marker.z<0||Math.abs(marker.x)>1.02){tag.hidden=true;return}
     const x=(marker.x*.5+.5)*width,y=(-marker.y*.5+.5)*height
@@ -223,13 +253,13 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     const walk=move(dt,stamp)
     const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-23)/6))
-    aim(show);budget=2;castPlaced.clear()
+    aim(show,dt);budget=2;castPlaced.clear()
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
     self.avatar.root.rotation.y=me.a
-    self.avatar.update(t,walk,me.wave||(sec>=0&&sec<7))
+    self.avatar.update(t,walk,me.act||(sec>=0&&sec<7?1:0))
     self.shadow.position.set(me.x,.045,me.z)
-    mark(self,net.id,net.profile,0)
+    mark(self,net.id,net.profile,0,me.act)
     const sorted=net.players.slice().sort((a,b)=>distance(a,me)-distance(b,me))
     for(const [i,p] of sorted.entries()){
       const dist=distance(p,me)
@@ -241,9 +271,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       const mov=distance(root.position,p)
       root.position.lerp(marker.set(p.x,p.h,p.z),mov>6?1:1-Math.exp(-10*dt))
       root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
-      m.avatar.update(t+i,mov>.08,p.wave)
+      m.avatar.update(t+i,mov>.08,p.act)
       m.shadow.position.set(root.position.x,.047,root.position.z)
-      if(inView(root,m.shadow))mark(m,p.id,p,dist,p.friend)
+      if(inView(root,m.shadow))mark(m,p.id,p,dist,p.act,p.friend)
       else m.tag.hidden=true
     }
     for(let i=0;i<locals.length;i++){
@@ -258,30 +288,34 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       const x=p.x+(walk?1.4*Math.sin(u):0),z=p.z+(walk?.95*Math.cos(u):0)
       if(!village.blocked(x,z))root.position.set(x,0,z)
       root.rotation.y=walk?u+Math.PI/2:p.a+Math.sin(t*.71+i)*.16
-      m.avatar.update(t+i,walk,(t+i*2.1)%10<2.2)
+      m.avatar.update(t+i,walk,snow.struck(p.id)?8:(t+i*2.1)%10<2.2?1:0)
       m.shadow.position.set(root.position.x,.04,root.position.z);inView(root,m.shadow);m.tag.hidden=true
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec)
+    signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}
  }
  render(last)
  return {
-   stick,jump,wave,stop,resize,
+   snow:true,
+   // Pick up snow, then let go of it at the top of the swing.
+   toss(){return !flags.paused&&net.state!=='waiting'&&snow.toss(()=>yaw)},
+   stick,jump,act,stop,resize,
    photo:()=>new Promise<Blob|null>(resolve=>{take=resolve}),
    warp(x=spawn.x,z=spawn.z){
       stop()
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
-      me.x=x;me.z=z;me.a=Math.PI
-      yaw=0;pitch=.014;zoom=1;net.move()
+      action.stop();me.x=x;me.z=z;me.a=Math.PI
+      yaw=0;pitch=.1;zoom=1;reach=0;net.move()
       return true
    },
    dispose(){
      controller.abort();ro.disconnect();cancelAnimationFrame(frame)
      models.forEach(remove);sheep.forEach(m=>{m.actor.dispose();scene.remove(m.shade)})
-     map.dispose();mat.dispose();geo.dispose();fest.dispose();village.dispose()
+     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();snow.dispose();village.dispose()
      renderer.dispose();canvas.remove()
    }
  }

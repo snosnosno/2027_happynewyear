@@ -102,6 +102,19 @@ function burst(m: Mixer, id: number) {
   }
 }
 
+// Short feedback for the minigames: a rising ding or a soft thud.
+export function chime(good: boolean) {
+  const m = mixer
+  if (!m || m.ctx.state !== 'running') return
+  const t = m.ctx.currentTime + .005
+  const osc = m.ctx.createOscillator()
+  osc.frequency.setValueAtTime(good ? 784 : 190, t)
+  osc.frequency.exponentialRampToValueAtTime(good ? 1175 : 95, t + .09)
+  osc.connect(envelope(m, t, good ? .12 : .2, .22))
+  osc.start(t)
+  osc.stop(t + .24)
+}
+
 export function tickSound(secondsFromMidnight: number) {
   const m = mixer
   if (!m || !Number.isFinite(secondsFromMidnight)) return

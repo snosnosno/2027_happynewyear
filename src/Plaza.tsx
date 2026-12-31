@@ -3,12 +3,13 @@ import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as
 import Wardrobe from './Wardrobe'
 import Credit from './Credit'
 import Welcome,{firstVisit} from './Welcome'
-import {type Profile,type Message,places,midnight,catalogs,timeText,distance} from './model'
+import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
+import Minigames from './games/Minigames'
 import './plaza.css'
 type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:boolean;toggle:()=>void;exit:()=>void}
-type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|null
+type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <section className="paper" role="dialog" aria-label={title}>
@@ -26,6 +27,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const [msgs,setMsgs]=useState<Message[]>([])
  const [toast,setToast]=useState('')
  const [conn,setConn]=useState<{s:Connection,n:number}>({s:'joining',n:0})
+ const [acting,setActing]=useState(false)
  const [free,freeView]=useState(false)
  const [current,setCurrent]=useState(0)
  const [follow,setFollow]=useState(true),[photo,setPhoto]=useState('')
@@ -51,7 +53,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
    net.current=n
    const update=()=>{
      const time=n.now()-midnight;setPhase(time)
-     if(time>=-10000&&time<0){setPanel(null);openChat(false);setPhoto('')}
+     if(time>=-10000&&time<0){setPanel(null);openChat(false);setPhoto('');setActing(false)}
      let place=0,best=11
      places.forEach((a,i)=>{const d=distance(n.position,a);if(d<best){place=i;best=d}})
      setCurrent(place)
@@ -94,12 +96,12 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  flags.current.labels=!quiet&&!photo
  flags.current.free=free
  flags.current.low=low
- useEffect(()=>{if(blocked)engine.current?.stop()},[blocked])
+ useEffect(()=>{if(blocked){engine.current?.stop();setActing(false)}},[blocked])
  useEffect(()=>{
    const key=(e:KeyboardEvent)=>{
      if(e.isComposing)return
      if(e.key==='Escape'){
-       openChat(false);setPhoto('');setPanel(null);select('');return
+       openChat(false);setPhoto('');setPanel(null);select('');setActing(false);return
      }
      if(e.key==='Enter'&&!blocked&&!quiet&&!(e.target as HTMLElement)?.closest?.('button,a,input,textarea,select')){e.preventDefault();openChat(true)}
    }
@@ -164,7 +166,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
    const link=location.origin+'/?join='+code
    try{await navigator.clipboard.writeText(link);announce('초대 링크를 복사했어요.')}catch{window.prompt('초대 링크를 복사해 주세요.',link)}
  }
- return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false)}}}>
+ return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
   <div className="world" ref={host}/>
   {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
   <div className="vignette"/>
@@ -187,7 +189,10 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <nav className="tools" aria-label="광장 도구">
      <button onClick={()=>setPanel('wardrobe')}><span><Shirt/></span>옷장</button>
      <button onClick={()=>setPanel('faces')}><span><Smile/></span>표정</button>
-     <button onClick={()=>{engine.current?.wave();showHint(false)}}><span><Hand/></span>인사</button>
+     <button aria-expanded={acting} aria-controls="actions" onClick={()=>{setActing(!acting);showHint(false)}}><span><Hand/></span>행동</button>
+     {acting&&<div className="actions" id="actions" role="group" aria-label="행동 고르기">
+      {actions.map((a,i)=>i>0&&!a.hidden&&<button key={i} onClick={()=>{engine.current?.act(i);setActing(false)}}><i aria-hidden>{a.emoji}</i>{a.name}<kbd>{i}</kbd></button>)}
+     </div>}
      <button onClick={snap}><span><Camera/></span>사진</button>
      <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
     </nav>
@@ -208,6 +213,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
   </>}
   {welcome&&ready&&!quiet&&<Welcome after={phase>=0} close={()=>setWelcome(false)}/>}
   {!welcome&&!chat&&<Credit/>}
+  <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
   {quiet&&<button className="circle corner" aria-label="소리" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
   {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
@@ -216,7 +222,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <div className="map-area">
      {places.map((p,i)=><button key={i} style={{top:p.py+'%',left:p.px+'%'}} className={'subpill '+(current===i?'here':'')} onClick={()=>go(p.x,p.z)}><MapPin/>{p.name}</button>)}
     </div>
-    <p>장소를 누르면 바로 이동해요.</p>
+    <p>장소를 누르면 바로 이동해요. 장소마다 미니게임이 하나씩 있어요.</p>
   </Sheet>}
   {panel==='faces'&&<Sheet title="어떤 표정을 지을까요?" close={close}>
     <div className="faces">{catalogs[5].map((n,i)=><button aria-pressed={profile.face===i} key={i} onClick={()=>save({...profile,face:i})}><span style={{backgroundPosition:i%3*50+'% '+Math.floor(i/3)*100+'%'}}/>{n}</button>)}</div>
@@ -232,7 +238,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
     <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>
     <label className="setting">가벼운 2D 지도 모드<input type="checkbox" checked={light} onChange={()=>setLight(!light)}/></label>
-    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
+    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프 · 숫자 1~6으로 행동<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
     <button className="plain" onClick={()=>go(0,8)}><RotateCcw/> 광장으로 돌아가기</button>
     <button className="plain leave" onClick={exit}><LogOut/> 마을 나가기</button>
   </Sheet>}

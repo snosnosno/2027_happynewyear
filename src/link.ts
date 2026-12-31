@@ -1,3 +1,4 @@
+import type {Throw,Hit} from './games/rules'
 import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 export type Callbacks={
@@ -20,6 +21,7 @@ export class VillageLink{
  blocked=new Set<string>()
  bubbles=new Map<string,{msg:string,end:number}>()
  syncAge=0
+ onSnow?:(throws:Throw[],hits:Hit[])=>void
  private offset=Date.now()-performance.now()
  private best=Infinity
  private active=true
@@ -102,6 +104,7 @@ export class VillageLink{
        this.players=m.players.map(unpackPlayer).filter((p:Player)=>!this.blocked.has(p.id))
        this.status(m.slow?'slow':'live',m.count)
      }
+     if(m.t==='snow')this.onSnow?.(m.throws,m.hits)
      if(m.t==='slow')this.status('slow')
      if(m.t==='notice')this.notify.notice(m.text)
    }
@@ -119,6 +122,8 @@ export class VillageLink{
    this.socket.send(JSON.stringify(m));return true
  }
  talk(text:string,party:boolean){return this.joined&&this.send({t:'say',text,party})}
+ toss(n:number,a:number){return this.joined&&this.send({t:'toss',n,a})}
+ hit(id:string){return this.joined&&this.send({t:'hit',id})}
  edit(profile:Profile){
    this.profile=profile
    this.send({t:'edit',profile,follow:this.follow})

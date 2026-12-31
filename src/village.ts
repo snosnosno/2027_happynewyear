@@ -53,14 +53,61 @@ export function createVillage(scene: THREE.Scene) {
   const { map:groundMap,ctx:g }=texture(2048,2048)
   g.fillStyle='#b6c4eb';g.fillRect(0,0,2048,2048)
   g.translate(1024,1024);g.scale(20,20)
-  function wash(x:number,z:number,w:number,d:number,color:string) {
-    g.save();g.translate(x,z);g.scale(w,d)
+  function wash(x:number,z:number,w:number,d:number,color:string,angle=0) {
+    g.save();g.translate(x,z);g.rotate(-angle);g.scale(w,d)
     const grad=g.createRadialGradient(0,0,0,0,0,1)
     grad.addColorStop(0,color);grad.addColorStop(1,color.slice(0,7)+'00')
     g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore()
   }
   for(let i=0;i<280;i++)wash(rng()*96-48,rng()*96-48,1+rng()*9,1+rng()*6,i%2?'#fafbff5e':'#6e76c531')
   wash(-1,4,19,20,'#e9daffa0')
+  // Wide cobbled streets join the square to all five places. Keep buildings and trees off them.
+  function streets() {
+    const { canvas:paving,ctx:r }=layer()
+    const routes:[number,number[][]][]=[
+      [6.4,[[0,6],[0,16],[0,28]]],
+      [6,[[1,-6],[.6,-12],[-.3,-17.6]]],
+      [5.6,[[-6,-2],[-12.5,-4.7],[-17.6,-6.6],[-17.4,-13.2]]],
+      [5.6,[[6,-3],[12.5,-4.9],[18,-5.9],[20,-11],[20,-17]]],
+      [6,[[-2,7],[-7,13],[-13,14.1],[-20,14]]],
+      [6,[[2,6],[7.4,11.6],[13.4,12.8],[18.5,13.6]]],
+      [4.4,[[-25,28.2],[0,28],[25,28.2]]]
+    ]
+    const squares=[[0,0,10.5],[20,-18.6,5.5],[-20.4,14.2,5]]
+    const lay=(extra:number,color:string)=>{
+      r.strokeStyle=r.fillStyle=color
+      r.lineCap=r.lineJoin='round'
+      for(const [width,points] of routes){
+        r.lineWidth=width+extra
+        r.beginPath()
+        for(const p of new THREE.CatmullRomCurve3(points.map(([x,z])=>V(x,0,z))).getPoints(32))r.lineTo(p.x,p.z)
+        r.stroke()
+      }
+      for(const [x,z,radius] of squares){r.beginPath();r.arc(x,z,radius+extra/2,0,TAU);r.fill()}
+    }
+    lay(0,'#b3a9cc')
+    r.globalCompositeOperation='source-atop'
+    const tones=['#d8cde2','#cfc5de','#e2d6e4','#d3cbe6','#dccbd8']
+    for(let row=0;row<132;row++)for(let i=0;i<86;i++){
+      const x=i*.82-35+(row%2)*.41,z=row*.51-30
+      r.fillStyle=tones[Math.floor(rng()*tones.length)]
+      r.fillRect(x+rng()*.05,z+rng()*.04,.72,.42)
+    }
+    // Slip the kerb and snow bank in underneath, so the stones keep a clean edge.
+    r.globalCompositeOperation='destination-over'
+    lay(.4,'#a29dca');lay(1,'#e2e8fc')
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=.86;g.drawImage(paving,0,0);g.restore()
+    // Loose snow drifts across the stones.
+    for(let i=0;i<90;i++)wash(rng()*56-28,rng()*56-26,.6+rng()*2.6,.4+rng()*1.3,'#f8faff66')
+  }
+  function layer() {
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=2048
+    const ctx=canvas.getContext('2d')!
+    ctx.translate(1024,1024);ctx.scale(20,20)
+    return {canvas,ctx}
+  }
+  streets()
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(102.4,102.4),new THREE.MeshBasicMaterial({map:groundMap}))
   ground.rotation.x=-PI/2
   group.add(ground)
@@ -99,7 +146,7 @@ export function createVillage(scene: THREE.Scene) {
   function block(x:number,z:number,width:number,depth=0) {
     const pos=V(x,0,z).applyMatrix4(frame)
     blocks.push({x:pos.x,z:pos.z,cos:frame.elements[0],sin:frame.elements[8],a:width,b:depth})
-    wash(pos.x,pos.z,width*.8+.7,(depth||width)*.8+.7,'#343368bd')
+    wash(pos.x,pos.z,width*.8+.7,(depth||width)*.8+.7,'#343368bd',Math.atan2(frame.elements[8],frame.elements[0]))
   }
   function glow(x:number,y:number,z:number,s:number,col=0xffb33d) {
     const p=V(x,y,z).applyMatrix4(frame)
@@ -417,37 +464,34 @@ export function createVillage(scene: THREE.Scene) {
   ],3))
   newGable.computeVertexNormals()
   const houseColors=[0xecba80,0xc25846,0x603647,0xd68a5e,0x4c8078,0x894b50]
-  for(let i=-4;i<=4;i++) {
-    cottage(i*7.9,-31+rng()*2,0,5.54+rng(),3.85+rng()*2,pick(houseColors))
-    if(i!==3)cottage(i*7.65,31.5,PI,5.64+rng(),3.57+rng()*1.7,pick(houseColors))
-  }
+  // A loose outer ring, with forest and mountains showing between the homes.
+  for(const [x,z,t] of [
+    [-27,-32,0],[-10.5,-32.4,0],[10.5,-32.4,0],[27,-32,0],
+    [-24,32.6,PI],[-8.4,33,PI],[8.4,33,PI],[24,32.6,PI],
+    [-32.4,-5,PI/2],[-32.6,8,PI/2],[32.4,-5,-PI/2],[32.6,5.4,-PI/2]
+  ])cottage(x,z,t,5.55+rng(),3.75+rng()*1.7,pick(houseColors))
   for(const side of [-1,1]){
-    for(let i=-3;i<=3;i++)if(i!==1){
-      cottage(side*31.45,i*7.44,-side*PI/2,5.55+rng(),3.8+rng()*1.71,pick(houseColors))
-    }
-    cottage(side*12.47,-.2,-side*1.15,6.55,4.66,side<0?0xc35b37:0xc99467,true)
-    cottage(side*11.43,9.12,-side*1.78,5.79,5.02,side<0?0xb97958:0xb54144,true)
-    cottage(side*9.24,20.7,-side*2.37,6.51,4.8,pick(houseColors))
-    cottage(side*13.45,-10.27,-side*.83,5.07,4.4,pick(houseColors))
-    cottage(side*7.31,-21.73,-side*.24,6.19,3.89,pick(houseColors))
+    cottage(side*17,2.3,-side*1.15,6.55,4.66,side<0?0xc35b37:0xc99467,true)
+    cottage(side*9.9,21.8,-side*2.37,6.2,4.8,side<0?0xb97958:0xb54144)
   }
-  cottage(-.48,-20.67,.03,6.03,4.61,0xc06646,true)
+  cottage(-.48,-21.4,.03,6.03,4.61,0xc06646,true)
 
   // Try to preserve a long sight line up to the clock when approaching from the south.
   for(const side of [-1,1]) {
-    lantern(7.14*side,3.27,3.57)
-    lantern(6.33*side,12.95)
-    lantern(5.32*side,23.1,3.34)
-    lantern(2.83*side,-15.89)
-    garland(V(9.8*side,5.38,9.3),V(5.32*side,5.57,12.95),.57,9,.151)
-    for(const [x,z,h] of [[5.32,12.95,5.58],[8.66,.98,5.18]]){
+    lantern(10.9*side,3.7,3.57)
+    lantern(4.5*side,19.4)
+    lantern(4.6*side,24.2,3.34)
+    lantern(4.4*side,-16.2)
+    lantern(14.6*side,-9.6)
+    const poles=[[5.1,17.2,5.58],[11.5,.6,5.18],[12.3,-9.2,5]]
+    for(const [x,z,h] of poles){
       block(x*side,z,.102)
       post(x*side,h*.5,z,.124,h,timber)
       sphere(x*side,h,z,.27,.23,.27,brass)
     }
-    garland(V(5.32*side,5.57,12.95),V(8.66*side,5.04,.98),1.01,16,.154)
-    garland(V(8.66*side,5.04,.98),V(11.14*side,4.45,-9.13),.91,15,.14)
-    for(const [x,z] of [[7.9,5.2],[8.1,-5.92],[4.5,19.8],[16.5,-6],[23,1],[26,23],[3.9,-25],[27,-26]]){
+    garland(V(5.1*side,5.57,17.2),V(11.5*side,5.17,.6),1.3,20,.154)
+    garland(V(11.5*side,5.17,.6),V(12.3*side,4.99,-9.2),.91,14,.14)
+    for(const [x,z] of [[23.7,3.4],[25,-7.4],[11.4,-16.4],[18.6,24.6],[29.4,23.6],[6.2,-26],[28.6,-25.4],[33,-17],[32.4,15],[17.6,-32],[16.4,33.6],[33,30]]){
       spruce(side*x,z,rng()*2.1+3.72)
     }
   }
@@ -471,11 +515,11 @@ export function createVillage(scene: THREE.Scene) {
     place(diskG,0,-.02,0,12.9,.057,12.9,0x74bde0,solid)
     for(let i=0;i<10;i++){
       const a=i*TAU/10
-      if(i===1||i===2||i===9)continue
+      if(i<3||i===9)continue
       fence(6.44*Math.sin(a),6.44*Math.cos(a),a,3.93)
     }
     for(let i=0;i<5;i++){
-      const a=TAU*i/5
+      const a=1.65+i*.92
       lantern(6.94*Math.sin(a),6.94*Math.cos(a),2.75)
     }
     for(let i=0;i<21;i++){
@@ -523,13 +567,13 @@ export function createVillage(scene: THREE.Scene) {
     fence(-6,4.61,PI/2,4.9)
     at(-6,-1.33,PI/2,()=>{
       for(const s of [-1,1]){
-        block(s*1.84,0,.23)
-        box(s*1.84,1.63,0,.27,3.26,.27,oak)
-        box(s*1.05,3.35,0,2.48,.198,.66,timber,-s*.28)
-        box(s*1.05,3.516,0,2.51,.157,.696,snow,-s*.28)
+        block(s*2.5,0,.23)
+        box(s*2.5,1.63,0,.27,3.26,.27,oak)
+        box(s*1.4,3.45,0,3.2,.198,.66,timber,-s*.28)
+        box(s*1.4,3.616,0,3.23,.157,.696,snow,-s*.28)
       }
-      wreath(0,3.12,.312,1.18)
-      garland(V(-1.83,3,.198),V(1.83,3,.198),.45,11)
+      wreath(0,3.4,.312,1.18)
+      garland(V(-2.5,3,.198),V(2.5,3,.198),.45,14)
     })
     for(const s of [-1,1])lantern(s*5.22,5.72,2.67)
     spruce(4.9,-4.8,4)
@@ -743,6 +787,17 @@ export function createVillage(scene: THREE.Scene) {
         if(b.b===0){
           if(dx*dx+dz*dz<(b.a+.34)**2)return true
         }else if(Math.abs(dx*b.cos-dz*b.sin)<b.a*.5+.34 && Math.abs(dx*b.sin+dz*b.cos)<b.b*.5+.34)return true
+      }
+      return false
+    },
+    // Only things large enough to hide the walker may pull the camera in, not posts or fences.
+    hides(x:number,z:number) {
+      if(Math.abs(x)>37.4||Math.abs(z)>37.4)return true
+      for(const b of blocks){
+        const dx=x-b.x,dz=z-b.z
+        if(b.b===0){
+          if(b.a>.7&&dx*dx+dz*dz<(b.a+.34)**2)return true
+        }else if(b.b>1&&Math.abs(dx*b.cos-dz*b.sin)<b.a*.5+.34 && Math.abs(dx*b.sin+dz*b.cos)<b.b*.5+.34)return true
       }
       return false
     },
