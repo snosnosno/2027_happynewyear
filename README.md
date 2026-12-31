@@ -25,7 +25,7 @@ Node.js 24 이상에서 `npm ci` 후 터미널 두 개로 `npm run server`, `npm
 
 - `npm run build`는 타입 검사와 Vite 빌드를 실행합니다.
 - `node scripts/smoke.mjs`로 로컬 5173 포트에서 두 사용자의 이동, 행동, 모임 대화를 확인합니다.
-- `npx tsx --test scripts/*.test.ts`로 불꽃 순서, 미니게임 규칙과 소리 규칙, 비공개 방 분리를 시험합니다.
+- `npx tsx --test scripts/*.test.ts`로 불꽃 순서, 미니게임 규칙과 소리 규칙, 비공개 방 분리, 통계에서 초대 코드 제거를 시험합니다.
 - `npx tsx scripts/load.ts 60`으로 격리된 루프백 서버에서 200개 연결을 60초 시험합니다. 외부 서비스, 실제 휴대폰 성능 및 인터넷 지연을 포함하지 않습니다.
 
 - 지도 그림은 실제 마을을 위에서 그린 것입니다. src/village.ts의 배치를 바꾸면 `npm run dev` 중에 /scripts/map.html과 /scripts/map.html?view=tall을 열어 public/map.webp와 public/map-tall.webp를 다시 저장합니다. 핀 위치는 src/mapView.ts가 좌표에서 계산합니다.
@@ -45,6 +45,8 @@ React + TypeScript + Three.js로 구현한 웹앱입니다. Vercel Fluid Compute
 모든 값은 서버에서만 읽습니다. Git에 환경 파일과 비밀 키를 넣지 않습니다. 기존 서비스의 키나 service_role은 필요하지 않습니다. 게시 전 등록한 조직과 프로젝트를 확인합니다.
 
 ## 행사 운영
+
+방문자 수, 시간대, 기기, 유입 경로는 Vercel Web Analytics로 집계합니다. 초대 코드가 통계에 남지 않도록 src/visits.ts에서 주소의 utm_ 태그만 남기고 나머지를 지운 뒤 보냅니다.
 
 일반 채팅과 위치는 현재 상태 전달에만 사용합니다. 비활성 인스턴스의 상태는 다음 동기화 때 제거합니다. 인스턴스가 비정상적으로 끝나고 추가 접속이 없다면 잔여 상태가 남을 수 있습니다. 신고된 대화는 ny27_reports에서 운영자가 확인합니다. 행사 종료 후 운영자가 신고를 처리하고 필요한 보존 기간이 끝나면 전용 기록만 정리하세요. 공용 프로젝트의 다른 데이터에는 손대지 않습니다.
 
