@@ -1,10 +1,11 @@
 // Pure rules, kept free of the DOM so they can be tested on their own. Seconds and metres.
-export const bakeTime=30
-export type Bun={start:number;raw:number;gold:number;burnt:number}
+export const bakeTime=30,feverAfter=12,feverTime=5
+export type Bun={start:number;raw:number;gold:number;burnt:number;royal:boolean}
 export type Stage='empty'|'raw'|'gold'|'burnt'|'gone'
-export function pour(now:number,rng:()=>number):Bun{
- const pace=1-.42*Math.min(1,now/bakeTime)
- return {start:now+.2+rng()*.8,raw:(1.3+rng()*1.3)*pace,gold:Math.max(.72,1.15*pace),burnt:.8}
+export function pour(now:number,rng:()=>number,fever=false):Bun{
+ if(fever)return {start:now+rng()*.12,raw:.18+rng()*.25,gold:1.5,burnt:.6,royal:rng()<.25}
+ const pace=1-.42*Math.min(1,now/bakeTime),royal=rng()<.13
+ return {start:now+.2+rng()*.8,raw:(1.3+rng()*1.3)*pace,gold:Math.max(.72,1.15*pace)*(royal?.8:1),burnt:.8,royal}
 }
 export function stageOf(b:Bun,now:number):Stage{
  let t=now-b.start
@@ -13,6 +14,8 @@ export function stageOf(b:Bun,now:number):Stage{
  if((t-=b.gold)<0)return 'gold'
  return t<b.burnt?'burnt':'gone'
 }
+// Every five buns in a row raise the multiplier, up to four times.
+export const bunFactor=(combo:number)=>Math.min(4,1+Math.floor(combo/5))
 
 export const releaseAt=.5,cooldown=1100,flight=.95
 export type Throw={id:string;from:string;x:number;z:number;a:number;at:number}
@@ -40,27 +43,43 @@ export function aimAt(me:{x:number;z:number},facing:number,targets:{x:number;z:n
  return best
 }
 
-// Stop the hand at twelve. Within 3 degrees counts as exact.
-export const spins=[2.2,1.75,1.4,1.1,.85]
-export const offTwelve=(turns:number)=>{const f=((turns%1)+1)%1;return Math.min(f,1-f)*360}
+// Stop the hand at the called hour. Within 3 degrees counts as exact.
+export type Round={hour:number;spin:number;back?:boolean;wobble?:boolean;fog?:boolean;double?:boolean;call:string}
+export function clockRounds(rng:()=>number):Round[]{
+ const hour=()=>1+Math.floor(rng()*11)
+ return [
+  {hour:12,spin:2.3,call:'몸풀기'},
+  {hour:3,spin:2,call:'목표가 바뀌었어요'},
+  {hour:9,spin:1.9,back:true,call:'거꾸로 돌아요'},
+  {hour:hour(),spin:1.6,call:'조금 더 빠르게'},
+  {hour:hour(),spin:1.9,wobble:true,call:'바늘이 비틀거려요'},
+  {hour:12,spin:1.7,fog:true,call:'안개 속으로 사라져요'},
+  {hour:hour(),spin:1.35,back:true,call:'거꾸로, 더 빠르게'},
+  {hour:12,spin:1,double:true,call:'마지막 열두시! 점수 두 배'}
+ ]
+}
+export const handAt=(r:Round,from:number,t:number)=>(r.back?-1:1)*(from+t/r.spin+(r.wobble?.055*Math.sin(t*5.2):0))
+export const offHour=(turns:number,hour:number)=>{const f=(((turns-hour/12)%1)+1)%1;return Math.min(f,1-f)*360}
 export const clockScore=(degrees:number)=>degrees<=3?100:Math.max(0,Math.round(100-(degrees-3)*2))
 
 // Curling, in sheet units: 300 wide, 420 long, the stone starts near the bottom.
 export const sheet={w:300,h:420,x:150,y:350,r:14,house:{x:150,y:96},rings:[22,48,76],points:[10,6,3],stones:5}
-export type Stone={x:number;y:number;vx:number;vy:number}
+export type Stone={x:number;y:number;vx:number;vy:number;guard?:boolean}
 export function shot(pullX:number,pullY:number){
  const l=Math.hypot(pullX,pullY),power=Math.min(1,l/110)*430
  return l<8?undefined:{vx:-pullX/l*power,vy:-pullY/l*power}
 }
 export function stonePoints(s:Stone){
+ if(s.guard)return 0
  const d=Math.hypot(s.x-sheet.house.x,s.y-sheet.house.y)
  return sheet.points[sheet.rings.findIndex(r=>d<=r)]??0
 }
 // Moves every stone, bounces equal masses apart and drops those that left the ice.
-export function slide(stones:Stone[],dt:number){
+export const ice=190,swept=105
+export function slide(stones:Stone[],dt:number,friction=ice){
  let knocks=0
  for(const s of stones){
-  const v=Math.hypot(s.vx,s.vy),next=Math.max(0,v-190*dt)
+  const v=Math.hypot(s.vx,s.vy),next=Math.max(0,v-friction*dt)
   s.x+=s.vx*dt;s.y+=s.vy*dt
   s.vx=v?s.vx*next/v:0;s.vy=v?s.vy*next/v:0
  }
@@ -76,20 +95,3 @@ export function slide(stones:Stone[],dt:number){
  const kept=stones.filter(s=>s.x>-sheet.r&&s.x<sheet.w+sheet.r&&s.y>-sheet.r&&s.y<sheet.h+sheet.r)
  return {stones:kept,knocks,moving:kept.some(s=>s.vx||s.vy)}
 }
-
-// Sledding: rows of trees with one open lane that never jumps out of reach.
-export const slope={w:300,h:400,sled:92,steer:430,gap:150}
-export const sledSpeed=(metres:number)=>Math.min(440,190+metres*.55)
-export function treeRow(lane:number,rng:()=>number){
- const next=Math.max(48,Math.min(slope.w-48,lane+(rng()-.5)*200))
- const trees:number[]=[]
- for(let x=14+rng()*24;x<slope.w;x+=40+rng()*26)if(Math.abs(x-next)>48&&rng()<.8)trees.push(x)
- return {lane:next,trees}
-}
-
-// Sheep hurdles. Time in the air is fixed, so spacing grows with speed.
-export const field={w:480,h:230,ground:190,sheep:90,fence:34}
-export const hopSpeed=(cleared:number)=>Math.min(440,215+cleared*7)
-export const hopHeight=(air:number)=>Math.max(0,560*air-900*air*air)
-export const hopTime=560/900
-export const fenceGap=(speed:number,rng:()=>number)=>speed*(1.02+rng()*.85)

@@ -1,17 +1,22 @@
 import {useEffect,useRef,useState,type RefObject} from 'react'
-import {Megaphone,Play,RotateCcw,Snowflake,X} from 'lucide-react'
+import {Medal,Megaphone,Play,RotateCcw,Snowflake,X} from 'lucide-react'
 import type {Game} from '../game'
 import type {VillageLink} from '../link'
+import {chime} from '../fx'
 import {nearSpot,spots,type GameId} from './spots'
-import {bakeTime,cooldown,type Stage} from './rules'
+import {cooldown,feverAfter,type Stage} from './rules'
 import {Bake,Fish} from './Buns'
 import Clock from './Clock'
 import Curling from './Curling'
 import Sled from './Sled'
 import Hop from './Hop'
+import {starsForFever} from './runs'
 import './games.css'
 const memory:Partial<Record<GameId,number>>={}
-const slot=(id:GameId)=>'village27.best.'+id
+// The second scoring has its own records: points from the first are not comparable.
+const slot=(id:GameId)=>'village27.best2.'+id
+const medals=['동메달','은메달','금메달'],shades=['bronze','silver','golden']
+const earned=(goals:number[],score:number)=>goals.filter(n=>score>=n).length
 function best(id:GameId){
  try{return Math.max(memory[id]??0,Number(localStorage.getItem(slot(id)))||0)}catch{return memory[id]??0}
 }
@@ -21,12 +26,16 @@ function record(id:GameId,score:number){
  return score>old
 }
 type Common={net:RefObject<VillageLink|null>;announce:(s:string)=>void}
-function Result({id,score,unit,boast,again,net,announce}:Common&{id:GameId;score:number;unit:string;boast:string;again:()=>void}){
+function Result({id,score,unit,goals,boast,again,net,announce}:Common&{id:GameId;score:number;unit:string;goals:number[];boast:string;again:()=>void}){
  const [fresh]=useState(()=>record(id,score))
  const [told,tell]=useState(false)
+ const medal=earned(goals,score)
+ useEffect(()=>{chime(medal>0,medal*2+2)},[])
  return <div className="game-result">
+  <div className={'medal '+(shades[medal-1]??'none')}><Medal/><span>{medal?medals[medal-1]+'!':'메달까지 조금만 더!'}</span></div>
   <strong>{score}<small>{unit}</small></strong>
   <p>{fresh?'새로운 최고 기록이에요!':'최고 기록 '+best(id)+unit}</p>
+  {medal<3&&<p className="next">{medals[medal]}까지 {goals[medal]-score}{unit}</p>}
   <button className="cta" autoFocus onClick={again}><RotateCcw/> 다시 하기</button>
   <button className="plain" disabled={told||!score} onClick={()=>{
     if(net.current?.talk(boast,false))tell(true);else announce('연결이 돌아오면 다시 보내 주세요.')
@@ -40,27 +49,28 @@ function Dialog({title,close,children}:{title:string;close:()=>void;children:Rea
  </section></div>
 }
 type Player=(p:{done:(score:number)=>void})=>React.ReactNode
-const games:Record<GameId,{intro:React.ReactNode;Play:Player;start:string;unit:string;boast:(n:number)=>string}>={
- buns:{Play:Bake,start:'굽기 시작',unit:'개',boast:n=>'붕어빵 굽기에서 '+n+'개를 구웠어요!',intro:<>
+type Entry={intro:React.ReactNode;Play:Player;start:string;unit:string;goals:[number,number,number];boast:(n:number)=>string}
+const games:Record<GameId,Entry>={
+ buns:{Play:Bake,start:'굽기 시작',unit:'점',goals:[80,200,330],boast:n=>'붕어빵 굽기에서 '+n+'점을 땄어요!',intro:<>
    <div className="stages">{(['raw','gold','burnt'] as Stage[]).map((s,i)=><div key={s} className={'mold '+s}><Fish/><span>{['아직','지금!','늦음'][i]}</span></div>)}</div>
-   <p>노릇하게 익어 반짝일 때 눌러서 꺼내세요. {bakeTime}초 동안 많이 구울수록 좋아요.</p></>},
- clock:{Play:Clock,start:'시작하기',unit:'점',boast:n=>'열두시 맞히기에서 '+n+'점을 받았어요!',intro:
-   <p>돌아가는 시곗바늘이 딱 12시를 가리킬 때 멈추세요. 기회는 다섯 번이고, 바늘은 점점 빨라져요. 만점은 500점이에요.</p>},
- curling:{Play:Curling,start:'시작하기',unit:'점',boast:n=>'얼음 컬링에서 '+n+'점을 땄어요!',intro:
-   <p>돌을 뒤로 당겼다 놓으면 반대로 미끄러져요. 돌 다섯 개를 과녁 가운데에 가깝게 세우세요. 부딪힌 돌은 밀려나요. 만점은 50점이에요.</p>},
- sled:{Play:Sled,start:'출발하기',unit:'m',boast:n=>'눈썰매로 '+n+'m를 내려갔어요!',intro:
-   <p>화면을 누른 채 좌우로 움직여 나무를 피하세요. 키보드는 ← →를 써요. 별을 주우면 10m를 더해요.</p>},
- hop:{Play:Hop,start:'달리기 시작',unit:'개',boast:n=>'양 점프에서 울타리를 '+n+'개 넘었어요!',intro:
-   <p>화면이나 스페이스를 누르면 양이 뛰어요. 울타리를 최대한 많이 넘으세요. 갈수록 빨라져요.</p>}
+   <p>노릇하게 익어 반짝일 때 꺼내세요. 연속으로 성공하면 점수가 최대 4배, 별이 붙은 황금 붕어빵은 5배예요. {feverAfter}개를 꺼내면 피버가 시작돼요!</p></>},
+ clock:{Play:Clock,start:'시작하기',unit:'점',goals:[450,700,900],boast:n=>'열두시 맞히기에서 '+n+'점을 받았어요!',intro:
+   <p>부르는 시각에 바늘을 딱 멈추세요. 거꾸로 돌고, 비틀거리고, 안개 속으로 숨기도 해요. 연속으로 맞히면 보너스, 마지막 열두시는 점수 두 배예요.</p>},
+ curling:{Play:Curling,start:'시작하기',unit:'점',goals:[10,20,30],boast:n=>'얼음 컬링에서 '+n+'점을 땄어요!',intro:
+   <p>돌을 아래로 당겼다 놓아 과녁 가운데에 세우세요. 미끄러지는 동안 화면을 연타하면 비질로 더 멀리 가요. 별을 스치면 +3점, 회색 돌을 밀어내면 +2점이에요.</p>},
+ sled:{Play:Sled,start:'출발하기',unit:'m',goals:[250,700,1500],boast:n=>'눈썰매로 '+n+'m를 내려갔어요!',intro:
+   <p>화면을 누른 채 좌우로 움직여 나무를 피하세요. 키보드는 ← →를 써요. 별을 줍거나 나무를 아슬아슬하게 스치면 보너스! 파란 점프대는 나무 위로 날려 주고, 코코아는 한 번 지켜 줘요.</p>},
+ hop:{Play:Hop,start:'달리기 시작',unit:'점',goals:[120,350,700],boast:n=>'양떼 대질주에서 '+n+'점을 땄어요!',intro:
+   <p>누르면 점프, 공중에서 한 번 더 누르면 높이 뛰어요. 아기 양을 모을수록 점수가 커지고, 부딪히면 한 마리가 도망가요. 별 {starsForFever}개를 모으면 붉은 양으로 변신해요! 부엉이 밑으로는 뛰지 말고 지나가세요.</p>}
 }
 function Table({id,close,...rest}:Common&{id:GameId;close:()=>void}){
  const [step,setStep]=useState<'intro'|'play'|'end'>('intro'),[score,setScore]=useState(0)
- const {intro,Play:Stage,start,unit,boast}=games[id]
+ const {intro,Play:Stage,start,unit,goals,boast}=games[id],top=best(id),got=earned(goals,top)
  const begin=()=>setStep('play')
  return <Dialog title={spots.find(s=>s.id===id)!.name} close={close}>
-  {step==='intro'&&<>{intro}{best(id)>0&&<p>최고 기록 {best(id)}{unit}</p>}<button className="cta" autoFocus onClick={begin}><Play/> {start}</button></>}
+  {step==='intro'&&<>{intro}<div className="goals">{goals.map((n,i)=><span key={n} className={shades[i]+(got>i?' got':'')}><Medal/>{n}{unit}</span>)}</div>{top>0&&<p>최고 기록 {top}{unit}</p>}<button className="cta" autoFocus onClick={begin}><Play/> {start}</button></>}
   {step==='play'&&<Stage done={n=>{setScore(n);setStep('end')}}/>}
-  {step==='end'&&<Result {...rest} id={id} score={score} unit={unit} boast={boast(score)} again={begin}/>}
+  {step==='end'&&<Result {...rest} id={id} score={score} unit={unit} goals={goals} boast={boast(score)} again={begin}/>}
  </Dialog>
 }
 type Props=Common&{engine:RefObject<Game|null>;light:boolean;hidden:boolean;blocked:boolean;open:boolean;setOpen:(on:boolean)=>void}
