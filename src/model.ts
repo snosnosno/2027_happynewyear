@@ -12,7 +12,7 @@ export const actions:{name:string;emoji:string;length?:number;hidden?:boolean}[]
  {name:'기도하기',emoji:'🙏'},
  {name:'박수치기',emoji:'👏',length:3200},
  {name:'눈 던지기',emoji:'❄️',length:950,hidden:true},
- {name:'눈 맞기',emoji:'💥',length:800,hidden:true}
+ {name:'눈 맞기',emoji:'💥',length:1500,hidden:true}
 ]
 export const validAction=(n:unknown):n is number=>Number.isInteger(n)&&(n as number)>0&&(n as number)<actions.length
 export const throwing=7,struck=8

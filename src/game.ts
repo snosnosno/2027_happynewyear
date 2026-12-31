@@ -29,7 +29,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const signal=controller.signal
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
- const book=createBoard(scene,net),ranks=createRankBoards(scene,net),signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
+ const book=createBoard(scene,net),ranks=createRankBoards(scene,net),signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast,flags)
  const me=net.position
  const stick={x:0,z:0}
  const action=performer(me),listen=createEars(me,play)
@@ -223,7 +223,11 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    target.set(me.x,(portrait?2.83:1.84)+show*(portrait?.83:1.27),me.z)
    camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
    camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
-   camera.lookAt(target);camera.updateMatrixWorld()
+   camera.lookAt(target)
+   // A snowball in the face rattles the view for a moment.
+   const jar=snow.shake()**2
+   if(jar){const s=performance.now()*.055;camera.position.x+=.13*jar*Math.sin(s);camera.position.y+=.1*jar*Math.cos(s*1.3);camera.rotation.z+=.035*jar*Math.sin(s*.9)}
+   camera.updateMatrixWorld()
  }
  // Keep the line of sight to the local avatar clear in a crowded plaza.
  function inView(root:T.Object3D,shadow:T.Mesh){
