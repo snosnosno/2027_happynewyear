@@ -24,8 +24,8 @@ export default function Welcome({after,name,close}:{after:boolean,name:string,cl
  return <dialog className="welcome" ref={card} aria-labelledby="welcome-title" aria-describedby="welcome-description" onCancel={dismiss}>
    <div className="welcome-art" aria-hidden="true"/>
    <div className="welcome-body">
-     <h2 id="welcome-title"><bdi>{name}</bdi>님, 어서 와요!</h2>
-     <p id="welcome-description">{after?'열두시 마을에 2027년 새해가 밝았어요.':'한 해의 마지막 밤, 열두시 마을에 불이 켜졌어요.'}</p>
+     <h2 id="welcome-title"><bdi>{name}</bdi>님, {after?<><br/>새해 복 많이 받으세요!</>:'어서 와요!'}</h2>
+     <p id="welcome-description">{after?'열두시 마을에 2027년 새해가 밝았어요.':'한 해의 마지막 밤, 열두시 마을에 불이 켜졌어요. 새해 복 많이 받으세요!'}</p>
      <ul>
        <li><i aria-hidden="true">🎯</i><div><b>장소마다 미니게임 하나</b>다섯 곳을 돌며 최고 기록에 도전해요</div></li>
        <li><i aria-hidden="true">❄️</i><div><b>이웃에게 눈 던지기</b>가까이 다가가 눈덩이로 인사해요</div></li>

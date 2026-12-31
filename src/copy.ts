@@ -2,10 +2,12 @@
 const hour=3600000
 export function opening(left:number,invited:boolean){
  if(left<=0)return {title:'2027년, 새해 복 많이 받으세요!',text:'붉은 양의 해가 밝았어요. 마을을 뛰어다니는 붉은 양을 만나 보세요.'}
- if(left<=hour/6)return {title:'이제 정말 얼마 안 남았어요!',text:'시계탑 광장으로 모여요. 곧 다 함께 카운트다운을 시작해요.'}
- if(left<=hour)return {title:'2027년이 문 앞까지 왔어요.',text:'지금 들어오면 밤 12시 불꽃을 함께 볼 수 있어요.'}
- return {title:invited?'친구가 마을로 초대했어요!':'올해의 마지막 밤, 같이 걸을래요?',text:'붕어빵 굽고 눈 던지며 놀다가, 밤 12시엔 다 같이 불꽃을 봐요.'}
+ if(left<=hour/6)return {title:'이제 정말 얼마 안 남았어요!',text:'시계탑 광장에 모여 다 함께 카운트다운해요. 새해 복 많이 받으세요!'}
+ if(left<=hour)return {title:'2027년이 문 앞까지 왔어요.',text:'곧 밤 12시, 다 같이 첫 불꽃을 봐요. 새해 복 많이 받으세요!'}
+ return {title:invited?'친구가 마을로 초대했어요!':'올해의 마지막 밤, 같이 걸을래요?',text:'붕어빵 굽고 놀다가 밤 12시엔 다 같이 불꽃을 봐요. 새해 복 많이 받으세요!'}
 }
+// Shown to everyone in the village right after the fireworks, for ten seconds.
+export const greeting={from:30000,to:40000,title:'새해 복 많이 받으세요!',text:'2027년에도 좋은 일만 가득하길 바라요.'}
 // One line for each place, in the order of `places`.
 export const arrivals:((after:boolean)=>string)[]=[
  after=>after?'새해 첫인사를 나누기 좋은 곳이에요':'밤 12시, 모두 여기서 만나요',

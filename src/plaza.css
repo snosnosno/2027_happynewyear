@@ -184,3 +184,9 @@
 .msg.kin{align-items:center}
 .msg.kin span{flex:0 1 auto;padding:9px 14px;border-radius:5px 18px 18px;background:var(--gold);color:var(--ink);font-weight:600}
 @media(pointer:coarse),(max-width:880px){.chat-fold em{position:absolute;top:-10px;right:-2px}}
+/* The new year greeting that follows the fireworks. */
+.greeting{position:absolute;z-index:7;top:max(5vh,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;pointer-events:none;text-align:center;color:#fffaf0;font-size:clamp(15px,1.5vw,24px);text-shadow:0 2px 8px #071236,0 0 18px #071236;animation:arrive 10s both}
+.greeting small{display:block;font:600 1.15em Fredoka;color:var(--gold)}
+.greeting strong{display:block;font-weight:400;font-size:clamp(33px,5.4vw,84px);line-height:1.25;color:var(--gold);text-shadow:0 .05em #8e3439,0 .1em .35em #071236}
+@media(max-width:720px){.greeting strong{font-size:10.4vw}.greeting{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
+@media(max-height:540px) and (orientation:landscape){.greeting strong{font-size:34px}.greeting{top:44px}}

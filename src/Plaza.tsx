@@ -9,7 +9,7 @@ import {startGame,type Game} from './game'
 import Minigames from './games/Minigames'
 import {spots} from './games/spots'
 import {pin,wide,tall} from './mapView'
-import {arrivals} from './copy'
+import {arrivals,greeting} from './copy'
 import {onSounding,play,setMood,sounding,type Choice} from './fx'
 import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
@@ -101,6 +101,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  },[light])
  const countdown=phase>=-10000&&phase<0
  const showing=phase>=0&&phase<30000
+ const greet=phase>=greeting.from&&phase<greeting.to&&!photo&&!welcome
  const quiet=(countdown||showing)&&!free
  useEffect(()=>{if(countdown||showing)setWelcome(false)},[countdown,showing])
  const last=useRef<Mood>('plaza')
@@ -206,7 +207,8 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
   <div className="world" ref={host}/>
   {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
   <div className="vignette"/>
-  {!showing&&<div className={'remaining'+(light?' on-map':'')+(countdown?' last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
+  {greet&&<div className="greeting" role="status"><small>2027. 01. 01</small><strong>{greeting.title}</strong>{greeting.text}</div>}
+  {!showing&&!greet&&<div className={'remaining'+(light?' on-map':'')+(countdown?' last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
    <div>{countdown?Math.ceil(-phase/1000):timeText(-phase)}</div></div>}
   {showing&&<div className="newdate"><img src="/clock.svg" alt=""/> 2027. 01. 01</div>}
   {!quiet&&<>
@@ -250,7 +252,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
   </>}
   {welcome&&ready&&!quiet&&<Welcome name={profile.name} after={phase>=0} close={()=>setWelcome(false)}/>}
   {!welcome&&!chat&&<Credit/>}
-  {arrived>=0&&!blocked&&!quiet&&!toast&&<div className="arrival" role="status" key={arrived}><strong>{places[arrived].name}</strong>{arrivals[arrived](phase>=0)}</div>}
+  {arrived>=0&&!greet&&!blocked&&!quiet&&!toast&&<div className="arrival" role="status" key={arrived}><strong>{places[arrived].name}</strong>{arrivals[arrived](phase>=0)}</div>}
   <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
   {quiet&&<button className="circle corner" aria-label={audible?'소리 끄기':'소리 켜기'} onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
