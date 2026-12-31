@@ -36,9 +36,11 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const action=performer(me),listen=createEars(me,play)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.1,reach=0,turn=0,steerAt=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.1,reach=0,turn=0,steerAt=0,backFor=0,heading=0,hop=0,vy=0,leap=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
+ // Walking towards the viewer: 'swing' keeps the course while the camera comes round, then 'ahead' treats the held-back stick as forward.
+ let retreat:''|'swing'|'ahead'=''
  let take:((blob:Blob|null)=>void)|null=null
  const models=new Map<string,Model>()
  const shades=document.createElement('canvas');shades.width=shades.height=64
@@ -116,15 +118,18 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      return m?[{id:p.id,x:m.avatar.root.position.x,z:m.avatar.root.position.z}]:[]
    })
  }
- function jump(){if(!flags.paused&&hop<=0)vy=5.2}
+ // A press just before landing still counts, so running jumps can be chained.
+ function jump(){if(!flags.paused)leap=performance.now()+180}
  function act(id:number){action.start(id);changeAt=performance.now()+350}
+ // Space belongs to a focused button only while standing still.
+ const running=()=>['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].some(k=>pressed.has(k))
  const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6']
  function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
  window.addEventListener('blur',stop,{signal})
  window.addEventListener('keydown',e=>{
    if(flags.paused||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||!keys.includes(e.code))return
    const target=e.target as HTMLElement
-   if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
+   if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&!running()&&target?.closest?.('button')))return
    e.preventDefault();pressed.add(e.code)
    if(e.code==='Space'&&!e.repeat)jump()
    if(!e.repeat&&actionKey(e.code))act(actionKey(e.code))
@@ -154,7 +159,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(!pointer||e.pointerId!==pointer.id||flags.paused)return
    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
    pointer.dx+=Math.abs(dx);pointer.dy+=Math.abs(dy)
-   if(pointer.dx+pointer.dy>=7)steerAt=performance.now()+2500
+   if(pointer.dx+pointer.dy>=7)steerAt=performance.now()+1600
    yaw-=dx*.006;pitch=clamp(pitch-dy*.004,-.17,.96)
    pointer.x=e.clientX;pointer.y=e.clientY
  },{signal})
@@ -176,7 +181,11 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    let dx=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
    let dz=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.z
    if(dx||dz)walkTo=null
+   if(walkTo||dz<=.08||Math.abs(dx)>dz*1.7)retreat=''
+   backFor=!walkTo&&dz>.08&&Math.abs(dx)<dz*.6?backFor+dt:0
+   if(retreat==='ahead')dz=-dz
    let mx=dx*Math.cos(yaw)+dz*Math.sin(yaw),mz=dz*Math.cos(yaw)-dx*Math.sin(yaw)
+   if(retreat==='swing'){const l=Math.hypot(dx,dz);mx=l*Math.sin(heading);mz=l*Math.cos(heading)}
    if(walkTo){mx=walkTo.x-me.x;mz=walkTo.z-me.z;if(Math.hypot(mx,mz)<.17){walkTo=null;mx=mz=0}}
    let speed=Math.hypot(mx,mz)
    const walking=speed>.08&&!flags.paused&&net.state!=='waiting'
@@ -190,6 +199,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      me.a=shortest(me.a+shortest(Math.atan2(mx,mz)-me.a)*(1-Math.exp(-17*dt)))
      changeAt=stamp+550
    }
+   if(leap>stamp&&!hop&&!vy){vy=5.2;leap=0}
    if(vy!==0||hop){hop=Math.max(0,hop+vy*dt-7*dt*dt);vy=hop?vy-14*dt:0;changeAt=stamp+500}
    const before=me.act
    me.h=hop;action.update(stamp,walking||hop>0)
@@ -202,8 +212,12 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    let want=0
    if(flags.chase&&walk&&!pointer&&touches.size===0&&stamp>=steerAt&&show<.01){
      const off=shortest(me.a+Math.PI-yaw)
-     // Steering is camera-relative, so ease off towards the viewer or walking back would spin the view.
-     want=walkTo?clamp(off*1.5,-1.7,1.7):Math.sin(off)*.9
+     if(!retreat&&backFor>.8){retreat='swing';heading=me.a}
+     if(retreat==='swing'&&Math.abs(off)<.12)retreat='ahead'
+     // Steering is camera-relative: turn briskly on diagonals, gently on sidesteps, hardly at all towards the viewer.
+     want=walkTo||retreat==='swing'?clamp(off*2,-2,2):1.6*Math.sin(off)*(.5+.5*Math.cos(off))
+     // Looking up at the sky hides the path, so lower the view again on the move.
+     if(pitch<.03)pitch=mix(pitch,.05,1-Math.exp(-1.2*dt))
    }
    turn=mix(turn,want,1-Math.exp(-(pointer?30:5)*dt))
    yaw+=turn*dt
@@ -216,11 +230,11 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    let d=mix((portrait?9.8:6.2)*zoom,portrait?11.5:7.38,show)
    const tilt=mix(pitch-(portrait?.075:0),portrait?-.22:-.325,show)
    back.set(Math.sin(yaw),0,Math.cos(yaw))
-   for(let q=.65;q<d;q+=.33){
+   for(let q=.65;q<d;q+=.15){
      hit.set(me.x,0,me.z).addScaledVector(back,q)
-     if(village.hides(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
+     if(village.hides(hit.x,hit.z)){d=Math.max(.4,q-.15);break}
    }
-   d=reach=reach?mix(reach,d,1-Math.exp((d<reach?-20:-4)*dt)):d
+   d=reach=reach?mix(reach,d,1-Math.exp((d<reach?-16:-3)*dt)):d
    target.set(me.x,(portrait?2.83:1.84)+show*(portrait?.83:1.27),me.z)
    camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
    camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
@@ -281,6 +295,8 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
     self.avatar.root.rotation.y=me.a
+    // Backed right up to a wall there is no room behind, so see past the walker instead of the back of the head.
+    self.avatar.root.visible=self.shadow.visible=reach>1.15
     self.avatar.update(t,walk,me.act||(sec>=0&&sec<7?1:0))
     self.shadow.position.set(me.x,.045,me.z)
     mark(self,net.id,net.profile,0,me.act)
@@ -293,7 +309,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       if(!m)continue
       const root=m.avatar.root
       const mov=distance(root.position,p)
+      const rise=T.MathUtils.lerp(root.position.y,p.h,1-Math.exp(-20*dt))
       root.position.lerp(marker.set(p.x,p.h,p.z),mov>6?1:1-Math.exp(-10*dt))
+      root.position.y=rise
       root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
       m.avatar.update(t+i,mov>.08,p.act)
       m.shadow.position.set(root.position.x,.047,root.position.z)
@@ -335,7 +353,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
       action.stop();me.x=x;me.z=z;me.a=a
-      yaw=shortest(a+Math.PI);pitch=.1;zoom=1;reach=turn=0;net.move()
+      yaw=shortest(a+Math.PI);pitch=.1;zoom=1;reach=turn=0;retreat='';net.move()
       return true
    },
    dispose(){
