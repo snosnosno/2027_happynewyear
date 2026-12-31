@@ -2,7 +2,7 @@ import type {Throw,Hit} from './games/rules'
 import type {Note} from './notes'
 import type {GameId} from './games/spots'
 import {validKey,type Rankings} from './games/ranking'
-import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
+import {midnight,spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 import {partyLabel,tones,type Party} from './parties'
 export type Callbacks={
@@ -57,6 +57,10 @@ export class VillageLink{
  private reconnect=0
  private heartbeat=0
  private lastPacket=0
+ private opened=0
+ // The host ends every connection after five minutes. Renew it once, 40 to 100
+ // seconds before midnight, so that the countdown and the show are not cut.
+ private renewAt=40000+Math.random()*60000
  private socket?:WebSocket
  private notify:Callbacks
  constructor(profile:Profile,parties:Party[],notify:Callbacks){
@@ -69,6 +73,11 @@ export class VillageLink{
    this.heartbeat=window.setInterval(()=>{
      if(!this.active)return
      for(const [id,bubble] of this.bubbles)if(bubble.end<performance.now())this.bubbles.delete(id)
+     const left=midnight-this.now()
+     if(left<this.renewAt&&left>30000&&this.joined){
+       this.renewAt=0
+       if(performance.now()-this.opened>60000)return this.socket?.close()
+     }
      if(performance.now()-this.lastPacket>14000)this.socket?.close()
      else this.ping()
    },4000)
@@ -99,7 +108,7 @@ export class VillageLink{
    clearTimeout(this.reconnect)
    if(!this.active)return
    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws')
-   this.socket=ws;this.lastPacket=performance.now()
+   this.socket=ws;this.opened=this.lastPacket=performance.now()
    ws.onopen=()=>{
      this.send({t:'hello',compact:true,code:this.parties[0].code,codes:this.parties.map(p=>p.code),profile:this.profile,key:rankKey(),position:this.position,follow:this.follow})
      this.ping()

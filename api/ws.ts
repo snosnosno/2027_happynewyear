@@ -14,7 +14,7 @@ type Chat=Message & {team:string,room:string,x:number,z:number}
 type Snow={id:string,at:number,room:string}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
 // `codes` maps each party's hash to its code and never leaves this process.
-type Peer={ws:WebSocket,ip:string,noted:number,asked:number,ranked:number,rankId:string,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+type Peer={ws:WebSocket,slot:number,ip:string,noted:number,asked:number,ranked:number,rankId:string,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:(Chat|Snow)[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -29,6 +29,8 @@ server.on('upgrade',(req,socket,head)=>{
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))
 })
 const peers=new Set<Peer>()
+// Spreads the snapshots of a crowd over consecutive frames.
+let slots=0
 const host=randomUUID()
 let other:Guest[]=[],pending:(Chat|Snow)[]=[]
 const inbox=new Map<string,Chat>()
@@ -245,6 +247,16 @@ async function addScore(p:Peer,game:GameId,score:number){
     console.error('village score',err instanceof Error?err.message:'failed')
   }
 }
+function seat(all:Peer[],list:Peer[]){
+  let waiting=0
+  const seated=new Set(list)
+  for(const p of all){
+    const ok=seated.has(p)
+    if(ok!==p.active||!ok)send(p.ws,ok?{t:'join',id:p.who.id,now:Date.now(),...(p.multi?{codes:[...p.codes.values()]}:{})}:{t:'queue',index:++waiting})
+    if(!ok)p.lastState=undefined
+    p.active=ok
+  }
+}
 async function sync(){
   if(busy)return
   busy=true
@@ -255,14 +267,7 @@ async function sync(){
   try{
     const data:{seats:number,others:Host[]}=local?{seats:200,others:[]}:await (await db('rpc/ny27_exchange',{p_host:host,p_roster:batch.map(p=>p.who),p_events:pending})).json()
     other=data.others.flatMap(v=>v.players)
-    let waiting=0
-    const seated=new Set(batch.slice(0,data.seats))
-    for(const p of all){
-      const ok=seated.has(p)
-      if(ok!==p.active||!ok)send(p.ws,ok?{t:'join',id:p.who.id,now:Date.now(),...(p.multi?{codes:[...p.codes.values()]}:{})}:{t:'queue',index:++waiting})
-      if(!ok)p.lastState=undefined
-      p.active=ok
-    }
+    seat(all,batch.slice(0,data.seats))
     for(const group of data.others)for(const msg of group.events)if('snow' in msg)deliverSnow(msg);else deliver(msg)
     lastSuccess=Date.now()
   }catch(err){
@@ -270,6 +275,8 @@ async function sync(){
     console.error('village sync',err instanceof Error?err.message:'failed')
     if(Date.now()-lastSuccess>7500){
       other=[]
+      // Without the database this instance still lets its own visitors in.
+      seat(all.filter(p=>peers.has(p)),batch)
       for(const p of peers)send(p.ws,{t:'slow'})
     }
   }finally{
@@ -303,8 +310,13 @@ function membersOf(scene:Scene){
 // Reuse bounded top-k scratch storage. Only squared distances are compared.
 const ranks=new Float64Array(viewLimit)
 const selected=new Uint16Array(viewLimit)
+// A crowd multiplies what every visitor receives. Send fewer snapshots then, so
+// a full village stays within the hosting plan's monthly transfer.
+const pace=(crowd:number)=>crowd>100?3:crowd>50?2:1
+let turn=0
 function frame(){
  const now=Date.now()
+ turn++
  if(now-lastSync>(other.length?205:900))void sync()
  const rooms=new Map<string,Scene>()
  for(const v of [...peers].filter(p=>p.active).map(p=>p.who).concat(other)){
@@ -324,10 +336,13 @@ function frame(){
    }
  })
  const slow=now-lastSuccess>7500
+ const step=pace([...rooms.values()].reduce((n,scene)=>n+scene.list.length,0))
  const encoded:string[]=[]
  for(const p of peers){
    if(now-p.seen>22000){p.ws.terminate();continue}
    if(!p.active||!writable(p.ws))continue
+   if(p.outbox.length&&!flushTimer)flushTimer=setTimeout(flushChats,38)
+   if(p.lastState&&(turn+p.slot)%step)continue
    const me=p.who
    const scene=rooms.get(me.room)!,list=scene.list,total=list.length
    const visible=p.compact?(scene.packed??=serialize(list,true)):(scene.legacy??=serialize(list,false))
@@ -365,7 +380,6 @@ function frame(){
      p.lastState=snapshot
      p.lastStateAt=now
    }
-   if(p.outbox.length&&!flushTimer)flushTimer=setTimeout(flushChats,38)
  }
 }
 wss.on('connection',(ws:WebSocket,req:http.IncomingMessage)=>{
@@ -384,7 +398,7 @@ wss.on('connection',(ws:WebSocket,req:http.IncomingMessage)=>{
    const multi=m.codes!==undefined,codes=hashed(multi?m.codes:[m.code])
    const parties=joined(codes)
    const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),...parties,room:!multi&&isRoom(m.code)?parties.team:'',follow:m.follow===true}
-   p={ws,ip,noted:0,asked:0,ranked:0,rankId:validKey(m.key)?createHash('sha256').update('rank:'+m.key).digest('hex').slice(0,32):'',who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   p={ws,slot:slots++,ip,noted:0,asked:0,ranked:0,rankId:validKey(m.key)?createHash('sha256').update('rank:'+m.key).digest('hex').slice(0,32):'',who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now
