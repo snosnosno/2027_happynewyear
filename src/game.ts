@@ -265,7 +265,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       frames=0;statTime=stamp
     }
     const walk=move(dt,stamp)
-    const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-23)/6))
+    const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-26)/4))
     chase(dt,stamp,walk,show);aim(show,dt);budget=2;castPlaced.clear()
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
@@ -305,11 +305,13 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       m.shadow.position.set(root.position.x,.04,root.position.z);inView(root,m.shadow);m.tag.hidden=true
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
-    herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec);listen(net.players)
+    herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced,flags.low?.6:quality);tickSound(sec);listen(net.players)
     signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}
  }
+ // Build every shader now. The first rocket must not freeze the countdown.
+ renderer.compile(scene,camera)
  render(last)
  return {
    snow:true,
