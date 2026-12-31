@@ -69,10 +69,33 @@ export const score: Shell[] = cues.sort((a, b) => a[0] - b[0]).map(([peak, kind,
   return { id, peak, last, kind, slot, spot }
 })
 export const lanes = free.length
+
+// The last five seconds: fountains that grow wider and taller with every number.
+// They borrow lanes the opening salvo leaves empty, so the show itself stays as it was.
+const swell: Spot[][] = [
+  [[-.16, .60, .30, 4], [.16, .60, .30, 4]],
+  [[-.27, .60, .35, 1], [.27, .60, .35, 1]],
+  [[-.38, .59, .40, 4], [.38, .59, .40, 4]],
+  [[-.40, .59, .45, 1], [0, .61, .42, 4], [.40, .59, .45, 1]],
+  [[-.42, .58, .52, 4], [-.14, .61, .46, 1], [.14, .61, .46, 1], [.42, .58, .52, 4]],
+]
+const runUp: Shell[] = []
+swell.forEach((spots, step) => {
+  for (const spot of spots) {
+    const peak = step - 5, last = peak + life
+    const taken = new Set([...score.filter(s => s.peak - fuse <= last), ...runUp.filter(s => s.last >= peak)].map(s => s.slot))
+    let slot = 0
+    while (taken.has(slot)) slot++
+    // Ids far from the score keep every shell of the show exactly as it was drawn before.
+    if (slot < lanes) runUp.push({ id: 1e6 + runUp.length, peak, last, kind: 'fan', slot, spot })
+  }
+})
 const encores: Kind[] = ['sheep', 'glitter', 'heart', 'crown', 'ring', 'palm']
 
 export function eachShell(t: number, visit: (shell: Shell) => void) {
-  if (t < 0 || !Number.isFinite(t)) return
+  if (t < -5 || !Number.isFinite(t)) return
+  if (t < life) for (const shot of runUp) if (shot.peak <= t && shot.last >= t) visit(shot)
+  if (t < 0) return
   for (const shot of t < 65 ? score : []) {
     if (shot.peak > t + fuse) break
     if (shot.last >= t) visit(shot)
