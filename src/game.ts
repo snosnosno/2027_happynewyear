@@ -23,14 +23,14 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  el.append(canvas)
  const controller=new AbortController()
  const signal=controller.signal
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.06,190)
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
  const signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,village.blocked)
  const me=net.position
  const stick={x:0,z:0}
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.014,hop=0,vy=0,waveEnd=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.1,reach=0,hop=0,vy=0,waveEnd=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
  let take:((blob:Blob|null)=>void)|null=null
@@ -117,12 +117,27 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(e.code==='KeyE')wave()
  },{signal})
  window.addEventListener('keyup',e=>pressed.delete(e.code),{signal})
+ // Two fingers on the scene zoom, matching the mouse wheel.
+ const touches=new Map<number,{x:number;y:number}>()
+ const spread=()=>{const [a,b]=touches.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+ const lift=(e:PointerEvent)=>{touches.delete(e.pointerId)}
+ canvas.addEventListener('lostpointercapture',lift,{signal})
  canvas.addEventListener('pointerdown',e=>{
     if(flags.paused)return
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
+    if(touches.size>1){pointer=null;canvas.setPointerCapture(e.pointerId);return}
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0}
     canvas.setPointerCapture(e.pointerId)
  },{signal})
  canvas.addEventListener('pointermove',e=>{
+   const touch=touches.get(e.pointerId)
+   if(touch&&touches.size===2&&!flags.paused){
+     const before=spread()
+     touch.x=e.clientX;touch.y=e.clientY
+     zoom=clamp(zoom*before/Math.max(1,spread()),.6,1.8)
+     return
+   }
+   if(touch){touch.x=e.clientX;touch.y=e.clientY}
    if(!pointer||e.pointerId!==pointer.id||flags.paused)return
    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
    pointer.dx+=Math.abs(dx);pointer.dy+=Math.abs(dy)
@@ -140,7 +155,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    pointer=null
  },{signal})
  canvas.addEventListener('pointercancel',()=>{pointer=null},{signal})
- canvas.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.001,.69,1.6)},{signal,passive:true})
+ canvas.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.001,.6,1.8)},{signal,passive:true})
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()},{signal})
  const key=(a:string,b:string)=>Number(pressed.has(a)||pressed.has(b))
  function move(dt:number,stamp:number){
@@ -168,16 +183,18 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    return walking
  }
  const hit=new T.Vector3(),back=new T.Vector3(),target=new T.Vector3()
- function aim(show:number){
-   camera.fov=portrait?66:54
+ function aim(show:number,dt:number){
+   // Wide while walking, then back to the lens the midnight show is framed for.
+   camera.fov=mix(portrait?76:63,portrait?66:54,show)
    camera.updateProjectionMatrix()
-   let d=mix((portrait?9.2:4.72)*zoom,portrait?11.5:7.38,show)
+   let d=mix((portrait?9.8:6.2)*zoom,portrait?11.5:7.38,show)
    const tilt=mix(pitch-(portrait?.075:0),portrait?-.22:-.325,show)
    back.set(Math.sin(yaw),0,Math.cos(yaw))
    for(let q=.65;q<d;q+=.33){
      hit.set(me.x,0,me.z).addScaledVector(back,q)
-     if(village.blocked(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
+     if(village.hides(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
    }
+   d=reach=reach?mix(reach,d,1-Math.exp((d<reach?-20:-4)*dt)):d
    target.set(me.x,(portrait?2.83:1.84)+show*(portrait?.83:1.27),me.z)
    camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
    camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
@@ -226,7 +243,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     const walk=move(dt,stamp)
     const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-23)/6))
-    aim(show);budget=2;castPlaced.clear()
+    aim(show,dt);budget=2;castPlaced.clear()
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
     self.avatar.root.rotation.y=me.a
@@ -281,7 +298,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
       me.x=x;me.z=z;me.a=Math.PI
-      yaw=0;pitch=.014;zoom=1;net.move()
+      yaw=0;pitch=.1;zoom=1;reach=0;net.move()
       return true
    },
    dispose(){
