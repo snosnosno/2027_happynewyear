@@ -30,9 +30,11 @@
 .tools span{background:var(--milk);color:#162243;border-radius:50%;display:grid;place-items:center;width:clamp(47px,4vw,72px);aspect-ratio:1;box-shadow:0 3px 0 #2e27466b,0 6px 15px #1f1a433b}
 .tools svg{width:52%;height:52%;stroke-width:2.25}
 .tools [aria-expanded=true] span{background:var(--gold)}
-.actions{position:absolute;right:0;bottom:calc(100% + 16px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:24px;background:#0c1736f2;box-shadow:0 3px 14px #0d15342e}
+/* Open beside the snowball button, or above it where there is no room. */
+.actions{position:absolute;right:108px;bottom:calc(100% + 16px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:24px;background:#0c1736f2;box-shadow:0 3px 14px #0d15342e}
 .tools .actions button{position:relative;width:86px;padding:11px 0 10px;gap:5px;border-radius:16px;background:#394965b3;font-size:15px;text-shadow:none;white-space:nowrap}
 .tools .actions button:hover{background:#4c5f82}
+.plaza:has(.actions) .arrival{visibility:hidden}
 .actions i{font:normal 27px/1.15 sans-serif}
 .actions kbd{position:absolute;top:6px;left:9px;font:600 12px Fredoka;color:#c9d6ee}
 .chat-fold,.chatbox{left:2.3vw;bottom:max(4vh,env(safe-area-inset-bottom));width:min(25vw,405px);padding:10px;border-radius:23px;text-align:left}
@@ -148,7 +150,11 @@
 @media(max-width:720px){.tools,.watch{bottom:calc(env(safe-area-inset-bottom) + 30px)}.chat-fold{bottom:calc(env(safe-area-inset-bottom) + 44px)}}
 @media(pointer:coarse),(max-width:880px){
  .tools .actions button{width:60px;font-size:13px}
- .actions{gap:6px;padding:8px}.actions kbd{display:none}
+ .actions{right:0;bottom:232px;gap:6px;padding:8px}.actions kbd{display:none}
+ .plaza:has(.game-start) .actions{bottom:292px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .actions,.plaza:has(.game-start) .actions{right:0;bottom:164px;grid-template-columns:repeat(6,auto)}
 }
 @media(max-width:380px){
  .chat-fold span{font-size:0;gap:0}
