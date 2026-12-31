@@ -1,13 +1,13 @@
 import type {Throw,Hit} from './games/rules'
-import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
+import {partyLength,spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 export type Callbacks={
  status:(s:Connection,count:number)=>void
  chat:(m:Message)=>void
  notice:(m:string)=>void
 }
-export function inviteCode(){
- return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('')
+export function inviteCode(length=partyLength){
+ return Array.from(crypto.getRandomValues(new Uint8Array(length)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('')
 }
 export class VillageLink{
  players:Player[]=[]

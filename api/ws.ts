@@ -2,11 +2,12 @@ import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
 import type {Hit,Throw} from '../src/games/rules.js'
-import {packPlayer,readAction,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
+import {isRoom,packPlayer,readAction,validCode,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
-type Guest=Position & Profile & {id:string,team:string,follow:boolean}
-type Chat=Message & {team:string,x:number,z:number}
-type Snow={id:string,at:number}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
+// `room` is empty in the public village. Nothing may cross between two rooms.
+type Guest=Position & Profile & {id:string,team:string,room:string,follow:boolean}
+type Chat=Message & {team:string,room:string,x:number,z:number}
+type Snow={id:string,at:number,room:string}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
 type Peer={ws:WebSocket,compact:boolean,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:(Chat|Snow)[]}
@@ -29,7 +30,7 @@ const inbox=new Map<string,Chat>()
 const reportedIdsLimit=200
 let flushTimer:ReturnType<typeof setTimeout>|undefined
 let loop:ReturnType<typeof setInterval>|undefined
-let lastSync=0,busy=false,lastSuccess=Date.now(),total=0
+let lastSync=0,busy=false,lastSuccess=Date.now()
 const url=process.env.NY27_URL
 const local=!url && !process.env.VERCEL
 async function db(path:string,data:unknown){
@@ -70,13 +71,15 @@ function flushChats(){
     while(p.delivered.size>reportedIdsLimit)p.delivered.delete(p.delivered.values().next().value!)
   }
 }
+// Rows from an instance that predates rooms carry no room. They are public.
+const sameRoom=(a:{room?:string},b:{room?:string})=>(a.room??'')===(b.room??'')
 function deliver(m:Chat){
   if(inbox.has(m.id)||Date.now()-m.at>7000)return
   inbox.set(m.id,m)
-  const {x,z,team,...event}=m
+  const {x,z,team,room,...event}=m
   const item={id:m.id,from:m.from,encoded:JSON.stringify(event)}
   for(const p of peers){
-    if(!p.active || p.blocked.has(m.from))continue
+    if(!p.active || !sameRoom(p.who,m) || p.blocked.has(m.from))continue
     const dx=p.who.x-x,dz=p.who.z-z
     if(m.party ? p.who.team!==team : dx*dx+dz*dz>225)continue
     if(p.outbox.length<400)p.outbox.push(item)
@@ -85,7 +88,7 @@ function deliver(m:Chat){
 }
 // Snowballs are short-lived events. The thrower draws the ball at once, the
 // struck player's browser reports the hit, and each throw counts only once.
-const throws=new Map<string,{from:string,at:number,used:boolean}>()
+const throws=new Map<string,{from:string,room:string,at:number,used:boolean}>()
 const seenSnow=new Map<string,number>()
 let snowQueue:Snow[]=[],snowTimer:ReturnType<typeof setTimeout>|undefined
 function flushSnow(){
@@ -94,7 +97,7 @@ function flushSnow(){
   snowQueue=[]
   for(const p of peers){
     if(!p.active||!writable(p.ws))continue
-    const near=queue.filter(e=>Math.hypot(e.body.x-p.who.x,e.body.z-p.who.z)<34&&!(e.snow==='throw'&&p.blocked.has(e.body.from)))
+    const near=queue.filter(e=>sameRoom(p.who,e)&&Math.hypot(e.body.x-p.who.x,e.body.z-p.who.z)<34&&!(e.snow==='throw'&&p.blocked.has(e.body.from)))
     if(near.length)send(p.ws,{t:'snow',throws:near.flatMap(e=>e.snow==='throw'?[e.body]:[]),hits:near.flatMap(e=>e.snow==='hit'?[e.body]:[])})
   }
 }
@@ -103,7 +106,7 @@ function deliverSnow(e:Snow){
   if(seenSnow.has(e.id)||now-e.at>2500)return false
   if(seenSnow.size>400)for(const [id,at] of seenSnow)if(now-at>5000){seenSnow.delete(id);throws.delete(id)}
   seenSnow.set(e.id,now)
-  if(e.snow==='throw')throws.set(e.id,{from:e.body.from,at:e.at,used:false})
+  if(e.snow==='throw')throws.set(e.id,{from:e.body.from,room:e.room,at:e.at,used:false})
   else{const ball=throws.get(e.body.id);if(ball)ball.used=true}
   snowQueue.push(e)
   snowTimer??=setTimeout(flushSnow,45)
@@ -157,35 +160,41 @@ function pos(p:Position){
  return {x,z,h:Math.min(2,Math.max(0,norm(p.h))),a:norm(p.a)%6.2832,wave:act===1,act}
 }
 const viewLimit=48
+type Encoded={public:string,party:string}[]
+// Everyone who shares one room, with their encoded forms made on demand.
+type Scene={list:Guest[],packed?:Encoded,legacy?:Encoded}
 // Reuse bounded top-k scratch storage. Only squared distances are compared.
 const ranks=new Float64Array(viewLimit)
 const selected=new Uint16Array(viewLimit)
 function frame(){
  const now=Date.now()
  if(now-lastSync>(other.length?205:900))void sync()
- const list=[...peers].filter(p=>p.active).map(p=>p.who).concat(other)
- total=list.length
+ const rooms=new Map<string,Scene>()
+ for(const v of [...peers].filter(p=>p.active).map(p=>p.who).concat(other)){
+   const scene=rooms.get(v.room??'')
+   if(scene)scene.list.push(v);else rooms.set(v.room??'',{list:[v]})
+ }
  for(const [id,m] of inbox){
    if(inbox.size<=800 && now-m.at<180000)break
    inbox.delete(id)
  }
  // The previous site can still reconnect from an open browser tab.
- const serialize=(compact:boolean)=>list.map(({team,follow,...avatar})=>{
+ const serialize=(list:Guest[],compact:boolean)=>list.map(({team,room,follow,...avatar})=>{
    const stranger={...avatar,friend:false,follow:false},friend={...avatar,friend:true,follow}
    return {
      public:JSON.stringify(compact?packPlayer(stranger):stranger),
      party:JSON.stringify(compact?packPlayer(friend):friend)
    }
  })
- const packed=serialize(true)
- let legacy:typeof packed|undefined
- const prefix='{"t":"state","count":'+total+',"slow":'+(now-lastSuccess>7500)+',"players":['
+ const slow=now-lastSuccess>7500
  const encoded:string[]=[]
  for(const p of peers){
    if(now-p.seen>22000){p.ws.terminate();continue}
    if(!p.active||!writable(p.ws))continue
-   const visible=p.compact?packed:(legacy??=serialize(false))
    const me=p.who
+   const scene=rooms.get(me.room)!,list=scene.list,total=list.length
+   const visible=p.compact?(scene.packed??=serialize(list,true)):(scene.legacy??=serialize(list,false))
+   const prefix='{"t":"state","count":'+total+',"slow":'+slow+',"players":['
    let n=0
    for(let i=0;i<total;i++){
      const v=list[i]
@@ -230,8 +239,9 @@ wss.on('connection',(ws:WebSocket)=>{
   if(!m||typeof m!=='object')return
   const now=Date.now()
   if(!p){
-   if(m.t!=='hello'||!validProfile(m.profile)||typeof m.code!=='string'||!/^[A-Z0-9]{8}$/.test(m.code))return ws.close(1008,'hello')
-   const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),team:group(m.code),follow:m.follow===true}
+   if(m.t!=='hello'||!validProfile(m.profile)||!validCode(m.code))return ws.close(1008,'hello')
+   const team=group(m.code)
+   const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),team,room:isRoom(m.code)?team:'',follow:m.follow===true}
    p={ws,who,compact:m.compact===true,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
@@ -258,21 +268,21 @@ wss.on('connection',(ws:WebSocket)=>{
     if(now-p.chat<1900)return send(ws,{t:'notice',text:'메시지는 2초에 한 번 보낼 수 있어요.'})
     if(/https?:|www\.|discord\.gg|카톡방/iu.test(text))return send(ws,{t:'notice',text:'외부 링크는 보낼 수 없어요.'})
     p.chat=now
-    const {id,name,x,z,team}=p.who
-    const event={id:randomUUID(),from:id,name,x,z,team,at:now,text,party:m.party===true}
+    const {id,name,x,z,team,room}=p.who
+    const event={id:randomUUID(),from:id,name,x,z,team,room,at:now,text,party:m.party===true}
     pending.push(event);deliver(event)
     lastSync=0
   }
   if(m.t==='toss'&&Number.isSafeInteger(m.n)&&m.n>0&&now-p.toss>=850){
     p.toss=now
-    const {id:from,x,z}=p.who,id=from+':'+m.n
-    shareSnow({id,at:now,snow:'throw',body:{id,from,x,z,a:norm(m.a)%6.2832,at:now}})
+    const {id:from,x,z,room}=p.who,id=from+':'+m.n
+    shareSnow({id,at:now,room,snow:'throw',body:{id,from,x,z,a:norm(m.a)%6.2832,at:now}})
   }
   if(m.t==='hit'&&typeof m.id==='string'){
     const ball=throws.get(m.id)
-    if(ball&&!ball.used&&ball.from!==p.who.id&&now-ball.at<2500){
-      const {id:to,x,z}=p.who
-      shareSnow({id:'hit:'+m.id,at:now,snow:'hit',body:{id:m.id,by:ball.from,to,x,z}})
+    if(ball&&!ball.used&&sameRoom(ball,p.who)&&ball.from!==p.who.id&&now-ball.at<2500){
+      const {id:to,x,z,room}=p.who
+      shareSnow({id:'hit:'+m.id,at:now,room,snow:'hit',body:{id:m.id,by:ball.from,to,x,z}})
     }
   }
   if(m.t==='report'&&p.delivered.has(m.id)&&now-p.report>=5000){
