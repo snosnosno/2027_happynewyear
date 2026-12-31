@@ -63,7 +63,10 @@ export function Bake({done}:{done:(n:number)=>void}){
    }else run.combo=0
    chime(good,b.royal?8:run.combo%9)
    play('sizzle')
-   setFlash(f=>({...f,[i]:{text,n:++n.current,good}}));report(t)
+   const id=++n.current
+   setFlash(f=>({...f,[i]:{text,n:id,good}}));report(t)
+   // Taken away by time, not by the fade: with reduced motion there is no fade to end it.
+   window.setTimeout(()=>setFlash(f=>{if(f[i]?.n!==id)return f;const {[i]:_,...rest}=f;return rest}),800)
    if(!(good&&run.feverEnd===t+feverTime))buns.current[i]=pour(t,Math.random,run.feverEnd>t)
  }
  return <>
