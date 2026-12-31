@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {romp,waltz} from '../src/sound/music.ts'
+import {party,romp} from '../src/sound/music.ts'
 import {moodAt} from '../src/sound/mood.ts'
 import {createEars} from '../src/sound/ears.ts'
 import {spawn} from '../src/model.ts'
 test('every bar fits its beats, with no notes on top of each other',()=>{
- for(const [song,beats] of [[waltz,3],[romp,4]] as const){
-   assert.equal(song.length%4,0)
-   for(const {tune} of song)tune.reduce((end,[at,,length])=>{assert.ok(at>=end&&at+length<=beats);return at+length},0)
+ for(const song of [party,romp]){
+   assert.equal(song.length%8,0)
+   for(const {tune} of song)tune.reduce((end,[at,,length])=>{assert.ok(at>=end&&at+length<=4);return at+length},0)
  }
 })
 test('the countdown is left to the bell, then the feast begins',()=>{
