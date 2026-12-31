@@ -16,6 +16,9 @@ test('the countdown is left to the bell, then the feast begins',()=>{
  assert.equal(moodAt(-3600000,2,true,'market'),'game')
  assert.equal(moodAt(-30000,2,false,'market'),'eve')
  assert.equal(moodAt(-10000,2,true,'game'),'hush')
+ // The drums take over 30 seconds before midnight, unless effects are off.
+ assert.equal(moodAt(-31000,2,false,'eve',true),'eve')
+ assert.equal(moodAt(-30000,2,false,'eve',true),'hush')
  assert.equal(moodAt(0,0,false,'hush'),'hush')
  assert.equal(moodAt(8000,0,false,'hush'),'feast')
  assert.equal(moodAt(70000,-1,false,'feast'),'plaza')

@@ -77,8 +77,15 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
      places.forEach((a,i)=>{const d=distance(n.position,a);if(d<best){place=i;best=d}})
      setCurrent(place)
    }
-   const it=window.setInterval(update,200)
-   return ()=>{clearInterval(it);clearTimeout(timer.current);n.close()}
+   let it=0
+   const beat=()=>{
+     update()
+     // In the last 30 seconds wake right on each second, so the number and its sound land together.
+     const time=n.now()-midnight
+     it=window.setTimeout(beat,time>-31000&&time<0?Math.min(200,-time%1000+4):200)
+   }
+   it=window.setTimeout(beat,200)
+   return ()=>{clearTimeout(it);clearTimeout(timer.current);n.close()}
  },[])
  useEffect(()=>{
    if(welcome)return
@@ -107,11 +114,13 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
  },[light])
  const countdown=phase>=-10000&&phase<0
  const showing=phase>=0&&phase<30000
+ // Big numbers from 30. The screen turns to the sky at 10, and every number lands hard from 5.
+ const counting=phase>=-30000&&phase<0,final=phase>=-5000&&phase<0,number=Math.ceil(-phase/1000)
  const greet=phase>=greeting.from&&phase<greeting.to&&!photo&&!welcome
  const quiet=(countdown||showing)&&!free
- useEffect(()=>{if(countdown||showing)setWelcome(false)},[countdown,showing])
+ useEffect(()=>{if(counting||showing)setWelcome(false)},[counting,showing])
  const last=useRef<Mood>('plaza')
- const mood=last.current=moodAt(phase,current,panel==='game',last.current),after=phase>=0
+ const mood=last.current=moodAt(phase,current,panel==='game',last.current,sound),after=phase>=0
  useEffect(()=>setMood(mood,after),[mood,after])
  const blocked=!!(panel||photo||chat||welcome)
  flags.current.paused=blocked||conn.s==='waiting'
@@ -228,13 +237,14 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
    if(!join(code)){announce('모임은 '+maxParties+'개까지 참여할 수 있어요.');return}
    choose(code);inParty(true);setEntry('');announce(partyLabel(code,parties)+' 모임에 들어왔어요.')
  }
- return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
+ return <main className={'plaza'+(final&&!reduced?' beat-'+number%2:'')} onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
   <div className="world" ref={host}/>
   {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
   <div className="vignette"/>
+  {!reduced&&!photo&&(final||showing&&phase<1800)&&<div className={'pulse'+(final?'':' zero')} key={final?number:0} style={{'--n':final?5-number:5} as CSSProperties} aria-hidden><i/><i/></div>}
   {greet&&<div className="greeting" role="status"><small>2027. 01. 01</small><strong>{greeting.title}</strong>{greeting.text}</div>}
-  {!showing&&!greet&&<div className={'remaining'+(light?' on-map':'')+(countdown?' last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
-   <div>{countdown?Math.ceil(-phase/1000):timeText(-phase)}</div></div>}
+  {!showing&&!greet&&<div className={'remaining'+(light?' on-map':'')+(counting?final?' final':countdown?' last':' soon':'')+(reduced?' calm':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
+   <div key={counting?number:'clock'}>{counting?number:timeText(-phase)}</div></div>}
   {showing&&<div className="newdate"><img src="/clock.svg" alt=""/> 2027. 01. 01</div>}
   {!quiet&&<>
    <button className="zone" onClick={()=>setPanel('map')} aria-label="마을 지도"><span><MapIcon/></span><div>{places[current]?.name??'마을 골목길'}<small className={conn.s}><i/>{conn.s==='live'?'마을에 '+conn.n+'명':statusLabel[conn.s]}</small></div></button>
@@ -259,7 +269,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
      <button onClick={snap}><span><Camera/></span>사진</button>
      <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
     </nav>
-    {hint&&!light&&!welcome&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
+    {hint&&!light&&!welcome&&!counting&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}
    {chat&&<section className="chatbox">
     <header><button className={party?'chosen ours':'ours'} onClick={()=>inParty(true)}>모임 대화{several?'':' '+(friends.length+1)}{unread>0&&<em>{unread}</em>}</button><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
@@ -276,7 +286,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
     <div className="say"><input ref={input} aria-label="메시지" enterKeyHint="send" placeholder={party?several?label(active)+' 모임에 말하기':'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
    </section>}
   </>}
-  {welcome&&ready&&!quiet&&<Welcome name={profile.name} after={phase>=0} close={()=>setWelcome(false)}/>}
+  {welcome&&ready&&!quiet&&!counting&&<Welcome name={profile.name} after={phase>=0} close={()=>setWelcome(false)}/>}
   {!welcome&&!chat&&<Credit/>}
   {arrived>=0&&!greet&&!blocked&&!quiet&&!toast&&<div className="arrival" role="status" key={arrived}><strong>{places[arrived].name}</strong>{arrivals[arrived](phase>=0)}</div>}
   <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
