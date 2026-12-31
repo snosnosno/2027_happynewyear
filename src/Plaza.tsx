@@ -7,6 +7,8 @@ import {type Profile,type Message,places,midnight,catalogs,timeText,distance,act
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
 import Minigames from './games/Minigames'
+import Guestbook from './Guestbook'
+import {board,desk} from './notes'
 import {spots} from './games/spots'
 import {pin,wide,tall} from './mapView'
 import {partyLabel,tones,type Party} from './parties'
@@ -15,7 +17,7 @@ import {onSounding,play,setMood,sounding,type Choice} from './fx'
 import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
 type Props={parties:Party[];first:string;join:(code:string)=>boolean;create:()=>string;leave:(code:string)=>void;keep:(code:string)=>void;profile:Profile;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
-type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
+type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|'notes'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <section className="paper" role="dialog" aria-label={title}>
@@ -179,8 +181,8 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
    if(b)setPhoto(URL.createObjectURL(b));else announce('사진을 저장하지 못했어요.')
  }
  const friends=net.current?.players.filter(v=>v.friend)??[]
- const go=(x:number,z:number)=>{
-    if(engine.current?.warp(x,z)){setPanel(null);showHint(false)}else announce('조금 뒤 다시 시도해 주세요.')
+ const go=(x:number,z:number,a?:number)=>{
+    if(engine.current?.warp(x,z,a)){setPanel(null);showHint(false)}else announce('조금 뒤 다시 시도해 주세요.')
  }
  const stick=(e:PointerEvent<HTMLDivElement>)=>{
     const el=e.currentTarget,g=engine.current
@@ -278,6 +280,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
   {!welcome&&!chat&&<Credit/>}
   {arrived>=0&&!greet&&!blocked&&!quiet&&!toast&&<div className="arrival" role="status" key={arrived}><strong>{places[arrived].name}</strong>{arrivals[arrived](phase>=0)}</div>}
   <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
+  <Guestbook net={net} hidden={quiet} blocked={blocked} open={panel==='notes'} setOpen={on=>setPanel(on?'notes':null)} announce={announce}/>
   {quiet&&<button className="circle corner" aria-label={audible?'소리 끄기':'소리 켜기'} onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
   {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
@@ -285,6 +288,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
   {panel==='map'&&<Sheet extra="map-modal" title="마을 지도" close={close}>
     <div className="map-area">
      {places.map((p,i)=><button key={i} style={spot(p)} className={'subpill '+(current===i?'here':'')} onClick={()=>go(p.x,p.z)}><MapPin/><span>{p.name}<small>{spots.find(s=>s.place===p.name)?.name}</small></span></button>)}
+     <button style={spot(board)} className="subpill memo" onClick={()=>go(desk.x,desk.z,board.a+Math.PI)}>방명록</button>
      {friends.map(p=><i key={p.id} className="dot friend" style={spot(p)} title={p.name}/>)}
      {net.current&&<i className="dot" style={spot(net.current.position)} title="내 위치"/>}
     </div>
@@ -313,7 +317,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,
     <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
     <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>
     <label className="setting">가벼운 2D 지도 모드<input type="checkbox" checked={light} onChange={()=>setLight(!light)}/></label>
-    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프 · 숫자 1~6으로 행동 · F로 눈 던지기 · G로 미니게임<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
+    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프 · 숫자 1~6으로 행동 · F로 눈 던지기 · G로 미니게임과 방명록<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
     <button className="plain" onClick={()=>go(0,8)}><RotateCcw/> 광장으로 돌아가기</button>
     <button className="plain leave" onClick={exit}><LogOut/> 마을 나가기</button>
   </Sheet>}

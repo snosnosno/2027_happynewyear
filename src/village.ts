@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 
+import {board} from './notes'
+
 const PI = Math.PI
 const TAU = PI * 2
 const MIDNIGHT = Date.UTC(2026, 11, 31, 15)
@@ -495,6 +497,8 @@ export function createVillage(scene: THREE.Scene) {
       spruce(side*x,z,rng()*2.1+3.72)
     }
   }
+  // The guest book. src/board.ts draws it, because its notes change.
+  at(board.x,board.z,board.a,()=>{block(0,0,board.width+.2,.4);pool(0,1.3,2.7,'cc')})
   // Snow-dusted fence runs leave a gap facing the entrance of each activity.
   function fence(x:number,z:number,yaw:number,length:number) {
     at(x,z,yaw,()=>{

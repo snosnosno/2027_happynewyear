@@ -6,6 +6,7 @@ import { midnight,spawn,lookKey,distance,type Profile } from './model'
 import { play,tickSound } from './fx'
 import { createEars } from './sound/ears'
 import { createSigns } from './games/signs'
+import { createBoard } from './board'
 import { createSnow } from './games/snow'
 import type { VillageLink } from './link'
 import { actionKey,performer } from './actions'
@@ -27,7 +28,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const signal=controller.signal
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
- const signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
+ const book=createBoard(scene,net),signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
  const me=net.position
  const stick={x:0,z:0}
  const action=performer(me),listen=createEars(me,play)
@@ -310,7 +311,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced,flags.low?.6:quality);tickSound(sec);listen(net.players)
-    signs.update(t,flags.labels,flags.reduced);snow.update(dt)
+    book.update(camera);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}
  }
@@ -323,18 +324,18 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    toss(){return !flags.paused&&net.state!=='waiting'&&snow.toss(()=>yaw)},
    stick,jump,act,stop,resize,
    photo:()=>new Promise<Blob|null>(resolve=>{take=resolve}),
-   warp(x=spawn.x,z=spawn.z){
+   warp(x=spawn.x,z=spawn.z,a=Math.PI){
       stop()
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
-      action.stop();me.x=x;me.z=z;me.a=Math.PI
-      yaw=0;pitch=.1;zoom=1;reach=turn=0;net.move()
+      action.stop();me.x=x;me.z=z;me.a=a
+      yaw=shortest(a+Math.PI);pitch=.1;zoom=1;reach=turn=0;net.move()
       return true
    },
    dispose(){
      controller.abort();ro.disconnect();cancelAnimationFrame(frame)
      models.forEach(remove);sheep.forEach(m=>{m.actor.dispose();scene.remove(m.shade)})
-     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();snow.dispose();village.dispose()
+     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();book.dispose();snow.dispose();village.dispose()
      renderer.dispose();canvas.remove()
    }
  }

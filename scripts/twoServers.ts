@@ -6,24 +6,27 @@ import {spawn,type ChildProcess} from 'node:child_process'
 import {once} from 'node:events'
 import {setTimeout as pause} from 'node:timers/promises'
 import {WebSocket} from 'ws'
+import type {Note} from '../src/notes.ts'
 import {unpackPlayer,type Player} from '../src/model.ts'
 
-export type Client={name:string,ws:WebSocket,id:string,count:number,players:Player[],heard:string[],balls:string[],hits:string[],raw:string,said:{text:string,code?:string}[]}
+export type Client={name:string,ws:WebSocket,id:string,count:number,players:Player[],heard:string[],balls:string[],hits:string[],raw:string,said:{text:string,code?:string}[],notes:Note[],answers:string[]}
 export const say=(c:Client,m:object)=>c.ws.send(JSON.stringify(m))
 export async function until(what:string,ok:()=>boolean){
  for(const end=Date.now()+8000;Date.now()<end;await pause(40))if(ok())return
  assert.fail('timed out: '+what)
 }
-export async function join(port:number,name:string,code:string,compact=true,codes?:string[]){
+export async function join(port:number,name:string,code:string,compact=true,codes?:string[],ip='10.0.0.1'){
  const origin='http://127.0.0.1:'+port
- const ws=new WebSocket(origin.replace('http','ws')+'/api/ws',{origin})
- const c:Client={name,ws,id:'',count:0,players:[],heard:[],balls:[],hits:[],raw:'',said:[]}
+ const ws=new WebSocket(origin.replace('http','ws')+'/api/ws',{origin,headers:{'x-forwarded-for':ip}})
+ const c:Client={name,ws,id:'',count:0,players:[],heard:[],balls:[],hits:[],raw:'',said:[],notes:[],answers:[]}
  ws.on('message',data=>{
   const m=JSON.parse(data.toString())
   if(m.t==='join')c.id=m.id
   if(m.t==='state'){c.raw=data.toString();c.count=m.count;c.players=m.players.map(unpackPlayer)}
   if(m.t==='chats')c.said.push(...m.events)
   if(m.t==='chats')c.heard.push(...m.events.map((e:{text:string})=>e.text))
+  if(m.t==='notes'&&m.list)c.notes=m.list
+  if(m.t==='noted'||m.t==='notice')c.answers.push(m.text)
   if(m.t==='snow'){c.balls.push(...m.throws.map((b:{id:string})=>b.id));c.hits.push(...m.hits.map((b:{id:string})=>b.id))}
  })
  await once(ws,'open')
@@ -34,8 +37,19 @@ export async function join(port:number,name:string,code:string,compact=true,code
 export async function village(ports:number[],run:(add:typeof join,clients:Client[],sent:string[])=>Promise<void>){
  const sent:string[]=[]
  const rows=new Map<string,{players:unknown[],events:unknown[]}>()
+ // Just enough of the REST interface for the guest book.
+ const notes:Record<string,unknown>[]=[]
  const db=http.createServer(async(req,res)=>{
   let body='';for await(const part of req)body+=part
+  if(!req.url!.includes('rpc/')){
+   const q=new URL(req.url!,'http://db').searchParams,data=body&&JSON.parse(body)
+   if(req.url!.includes('ny27_reports')){sent.push(body);return void res.writeHead(201).end()}
+   if(req.method==='POST'){notes.unshift({flags:0,created_at:new Date().toISOString(),...data});return void res.writeHead(201).end()}
+   const [op,n]=(q.get('flags')??'').split('.')
+   const rows=notes.filter(r=>(!q.get('id')||q.get('id')==='eq.'+r.id)&&(!op||(op==='lt'?Number(r.flags)<Number(n):r.flags===Number(n))))
+   if(req.method==='PATCH')rows.forEach(r=>Object.assign(r,data))
+   return void res.end(JSON.stringify(rows))
+  }
   sent.push(body)
   const {p_host,p_roster,p_events}=JSON.parse(body)
   const others=[...rows].filter(([h])=>h!==p_host).map(([,v])=>v)
