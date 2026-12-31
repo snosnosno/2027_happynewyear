@@ -233,3 +233,14 @@
 @keyframes thump-b{0%{transform:scale(1.07) rotate(-.5deg)}35%{transform:scale(1.03) translate(5px,4px)}65%{transform:scale(1.012) translate(-3px,-2px)}100%{transform:none}}
 @media(max-width:720px){.remaining.soon div{font-size:21vw}.remaining.last div{font-size:32vw}.remaining.final div{font-size:min(82vw,46vh)}}
 @media(max-height:540px) and (orientation:landscape){.remaining.soon div{font-size:15vh}.remaining.last div{font-size:22vh}.remaining.final div{font-size:62vh}}
+/* The latest nearby words, above the chat button while the chat is closed. */
+.overheard{position:absolute;z-index:4;left:2.3vw;bottom:calc(max(4vh,env(safe-area-inset-bottom)) + 124px);width:min(25vw,405px);display:grid;justify-items:start;gap:7px;pointer-events:none}
+.overheard p{margin:0;max-width:100%;padding:9px 15px;border-radius:19px;background:#fffaf0f2;color:#172040;font:500 16px/1.38 sans-serif;overflow-wrap:anywhere;box-shadow:0 3px 12px #0d153452;animation:speak .3s cubic-bezier(.3,1.5,.5,1)}
+.overheard bdi{font-weight:700;color:var(--pine);margin-right:8px}
+@media(pointer:coarse),(max-width:880px){
+ .overheard{left:4vw;width:min(66vw,340px);bottom:calc(env(safe-area-inset-bottom) + 240px)}
+ .overheard p{font-size:15px;padding:7px 13px}
+ /* One is enough here: more would cover the visitor. The bubbles show the rest. */
+ .overheard p:nth-last-child(n+2){display:none}
+}
+@media(max-height:540px) and (orientation:landscape){.overheard{bottom:172px;width:36vw}}
