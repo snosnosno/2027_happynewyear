@@ -75,7 +75,7 @@ export function stonePoints(s:Stone){
  return sheet.points[sheet.rings.findIndex(r=>d<=r)]??0
 }
 // Moves every stone, bounces equal masses apart and drops those that left the ice.
-export const ice=190,swept=105
+export const ice=190,swept=105,bend=46
 export function slide(stones:Stone[],dt:number,friction=ice){
  let knocks=0
  for(const s of stones){

@@ -3,7 +3,7 @@ type Bit={x:number;y:number;vx:number;vy:number;life:number;color:string;r:numbe
 type Word={x:number;y:number;text:string;color:string;size:number;life:number}
 /** Sparks, floating words and a short shake: the reactions every canvas game shares. */
 export function createJuice(){
- let bits:Bit[]=[],words:Word[]=[],shake=0
+ let bits:Bit[]=[],words:Word[]=[],shake=0,hold=0
  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
  return {
    burst(x:number,y:number,color:string,n=12,power=130){
@@ -15,8 +15,11 @@ export function createJuice(){
    say(x:number,y:number,text:string,color='#fff',size=20){words.push({x,y,text,color,size,life:.95});if(words.length>6)words.shift()},
    hit(force:number){
      if(!calm)shake=Math.max(shake,force)
+     if(force>=7)hold=.07
      try{navigator.vibrate?.(Math.round(force*5))}catch{}
    },
+   /** The time that passes in the game: a hard hit stops it for a blink. */
+   time(dt:number){if(hold<=0)return dt;hold-=dt;return 0},
    /** Call first in a frame, inside save and restore, to move everything drawn after it. */
    shift(c:CanvasRenderingContext2D,dt:number){
      shake=Math.max(0,shake-dt*26)

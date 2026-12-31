@@ -53,6 +53,28 @@
 .clock-face.great span{color:var(--crimson);font-size:27px}.clock-face.good span{color:var(--pine)}.clock-face.bad span{color:#52617c}
 .clock-face.great svg{filter:drop-shadow(0 0 14px #ffb21f)}
 .clock-face.bad svg{animation:shudder .3s}
+.chase{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;margin:0 0 10px!important;padding:3px 12px;border-radius:16px;background:#efe8da;font:400 16px/1.3 Jua!important;color:var(--ink)!important;white-space:nowrap}
+.chase i{font-style:normal;color:var(--crimson)}
+.chase bdi{overflow:hidden;text-overflow:ellipsis}
+.chase b{font-weight:400;overflow:hidden;text-overflow:ellipsis;animation:pop .3s ease}
+.chase.passed{background:var(--crimson);color:#fff!important}
+.ready{display:grid;place-items:center;min-height:190px;margin:0!important;font:400 74px Jua!important;color:var(--crimson)!important}
+.ready b{font-weight:400;animation:pop .3s ease}
+.fly{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:1;animation:toss-out .55s ease-in forwards}
+.mold .fly .body{fill:#ee9a2f;stroke:#a95a12}.mold .fly .line{stroke:#a95a12}
+@keyframes toss-out{to{transform:translateY(-130px) rotate(200deg) scale(.45);opacity:0}}
+.griddle .mold em{z-index:2}
+.hurry{position:absolute;right:62px;top:22px;font:400 20px Jua;color:var(--crimson);animation:pop .3s ease}
+.game-time.late i{background:var(--crimson)}
+.clock-face{position:relative}
+.sparks{position:absolute;left:50%;top:min(50%,20dvh);pointer-events:none}
+.sparks i{position:absolute;width:7px;height:0}
+.sparks i:before{content:"";position:absolute;width:7px;height:18px;border-radius:4px;background:#ffb21f;animation:spark .6s ease-out forwards}
+.sparks i:nth-child(even):before{background:var(--crimson)}
+@keyframes spark{from{transform:translateY(-20px)}to{transform:translateY(-170px);opacity:0}}
+.finale circle:first-child{animation:finale .5s ease infinite alternate}
+@keyframes finale{to{fill:#ff8a2b}}
+@media(prefers-reduced-motion:reduce){.fly,.sparks{display:none}}
 .goals{display:flex;justify-content:center;gap:9px;margin:14px 0 4px}
 .goals span{display:flex;align-items:center;gap:4px;padding:6px 11px 6px 7px;border-radius:20px;background:#efe8da;font:400 15px Jua;white-space:nowrap}
 .goals svg{width:19px;height:19px}
@@ -80,4 +102,4 @@
 .paper .told{font-size:13px;text-align:center;margin:2px 0 0}
 @media(pointer:coarse){.plaza .game-start kbd,.plaza .toss kbd,.plaza .mold kbd{display:none}}
 @media(pointer:coarse),(max-width:880px){.game-start{bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 226px);left:auto;right:4vw;transform:none;font-size:18px}.game-start:active{transform:scale(.96)}.toss{right:5vw}}
-@media(max-height:540px) and (orientation:landscape){.stage{margin-top:6px;max-height:62dvh;width:auto;max-width:100%;margin-inline:auto}.stage.tall{height:66dvh;margin-top:6px}.clock-face svg{margin-bottom:4px}.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}
+@media(max-height:540px) and (orientation:landscape){.chase{margin:0 44px 6px 0!important;min-height:26px;padding:1px 12px;font-size:15px!important}.clock-face{margin-top:2px;font-size:19px}.clock-face svg{width:min(100%,36dvh)}.clock-call{margin-top:4px!important}.sparks{top:18dvh}.sparks i:before{height:10px}.stage{margin-top:6px;max-height:62dvh;width:auto;max-width:100%;margin-inline:auto}.stage.tall{height:66dvh;margin-top:6px}.clock-face svg{margin-bottom:4px}.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}

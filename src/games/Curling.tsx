@@ -1,6 +1,7 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {chime,play} from '../fx'
-import {ice,sheet,shot,slide,stonePoints,swept,type Stone} from './rules'
+import {ice,sheet,shot,bend,slide,stonePoints,swept,type Stone} from './rules'
+import type {Playing} from './Minigames'
 import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
 const {w,h,r,house,rings}=sheet
@@ -10,21 +11,24 @@ const between=(a:number,b:number)=>a+Math.random()*(b-a)
 const guards=():Stone[]=>[{x:between(88,132),y:between(182,226),vx:0,vy:0,guard:true},{x:between(168,212),y:between(142,186),vx:0,vy:0,guard:true}]
 const prize=()=>({x:between(60,240),y:between(130,260)})
 export const curlingBonus={star:3,guard:2}
-export default function Curling({done}:{done:(n:number)=>void}){
+export default function Curling({done,progress}:Playing){
  const [left,setLeft]=useState(sheet.stones),[score,setScore]=useState(0),[moving,setMoving]=useState(false)
- const g=useRef({stones:guards(),stars:[prize(),prize()],next:start() as Stone|null,mine:null as Stone|null,juice:createJuice(),bonus:0,thrown:0,moving:false,sweep:0,brush:0,
+ const g=useRef({stones:guards(),stars:[prize(),prize()],next:start() as Stone|null,mine:null as Stone|null,juice:createJuice(),bonus:0,thrown:0,moving:false,sweep:0,brush:0,bend:0,zoom:0,
    pull:null as null|{x:number;y:number},aim:0,force:.8,keys:false,wait:0,over:false,ended:false}).current
+ useEffect(()=>progress(score),[score])
  const total=()=>g.bonus+g.stones.reduce((n,s)=>n+stonePoints(s),0)
  const release=(px:number,py:number)=>{
    const v=shot(px,py)
    if(!v||!g.next||v.vy>=0)return
-   g.mine={...g.next,...v};g.stones.push(g.mine);g.next=null;g.moving=true;g.thrown++;g.sweep=0;play('glide')
+   g.mine={...g.next,...v};g.stones.push(g.mine);g.next=null;g.moving=true;g.thrown++;g.sweep=0;g.bend=0;play('glide')
    setLeft(sheet.stones-g.thrown);setMoving(true)
  }
- const sweep=()=>{if(g.moving&&!g.over){g.sweep=.32;g.brush++;play('brush');const m=g.mine;if(m)g.juice.burst(m.x,m.y-r-6,'#fff',5,60)}}
+ // Sweeping beside the stone also bends its path to that side.
+ const sweep=(side=0)=>{if(g.moving&&!g.over){g.sweep=.32;g.bend=side;g.brush++;play('brush');const m=g.mine;if(m)g.juice.burst(m.x,m.y-r-6,'#fff',5,60)}}
  // The keyboard aims with the arrows and throws, then sweeps, with space.
  const keyPull=()=>({x:Math.sin(g.aim)*110*g.force,y:Math.cos(g.aim)*110*g.force})
  useKeys((code,repeat)=>{
+   if(g.moving&&(code==='ArrowLeft'||code==='ArrowRight')){if(!repeat)sweep(code==='ArrowLeft'?-1:1);return true}
    if(code==='ArrowLeft'||code==='ArrowRight'){g.keys=true;g.aim=Math.max(-.6,Math.min(.6,g.aim+(code==='ArrowLeft'?.02:-.02)));return true}
    if(code==='ArrowUp'||code==='ArrowDown'){g.keys=true;g.force=Math.max(.2,Math.min(1,g.force+(code==='ArrowUp'?.02:-.02)));return true}
    if(code==='Space'){if(!repeat){if(g.moving)sweep();else{const p=keyPull();if(g.keys)release(p.x,p.y);g.keys=true}}return true}
@@ -32,11 +36,16 @@ export default function Curling({done}:{done:(n:number)=>void}){
  const canvas=useStage(w,h,(c,dt)=>{
    if(g.ended)return
    const {juice}=g
-   if(g.moving){
-     g.sweep=Math.max(0,g.sweep-dt)
+   // A stone creeping into the house gets a closer, slower look.
+   const m=g.mine,close=!!m&&g.moving&&Math.hypot(m.x-house.x,m.y-house.y)<rings[2]+12&&Math.hypot(m.vx,m.vy)<125
+   g.zoom+=((close?1:0)-g.zoom)*Math.min(1,dt*6)
+   const go=juice.time(dt)*(close?.55:1)
+   if(g.moving&&go){
+     g.sweep=Math.max(0,g.sweep-go)
      // Small steps keep fast stones from passing through each other.
      for(let i=0;i<4&&g.moving;i++){
-       const before=g.stones,s=slide(g.stones,dt/4,g.sweep?swept:ice)
+       if(g.mine&&g.sweep&&g.mine.vy)g.mine.vx+=g.bend*bend*go/4
+       const before=g.stones,s=slide(g.stones,go/4,g.sweep?swept:ice)
        g.stones=s.stones;g.moving=s.moving
        if(s.knocks){play('knock');juice.hit(5)}
        for(const gone of before.filter(q=>q.guard&&!s.stones.includes(q))){
@@ -61,6 +70,7 @@ export default function Curling({done}:{done:(n:number)=>void}){
    }
    if(g.over&&(g.wait-=dt)<=0){g.ended=true;done(total());return}
    c.save();juice.shift(c,dt)
+   const z=1+g.zoom*.35;c.translate(house.x*(1-z),house.y*(1-z));c.scale(z,z)
    c.fillStyle='#dcecfb';c.fillRect(-10,-10,w+20,h+20)
    c.strokeStyle='#ffffffb0';c.lineWidth=2
    for(let i=0;i<7;i++){c.beginPath();c.moveTo(20+i*44,h);c.lineTo(50+i*44,0);c.stroke()}
@@ -74,8 +84,12 @@ export default function Curling({done}:{done:(n:number)=>void}){
      c.strokeStyle=s.guard?'#4a5162':'#d73140';c.lineWidth=5;c.lineCap='round';c.beginPath();c.moveTo(s.x-4,s.y);c.lineTo(s.x+4,s.y);c.stroke()
    }
    g.stones.forEach(stone)
+   if(g.mine&&g.moving){
+     // Where to tap: beside the stone bends its path to that side.
+     c.font='20px Jua';for(const k of [-1,1]){c.fillStyle=g.sweep&&g.bend===k?'#d73140':'#21304d70';c.fillText(k<0?'◀':'▶',g.mine.x+k*38,g.mine.y)}
+   }
    if(g.mine&&g.sweep){
-     const x=g.mine.x+(g.brush%2?9:-9),y=g.mine.y-r-9
+     const x=g.mine.x+(g.brush%2?9:-9)+g.bend*13,y=g.mine.y-r-9
      c.strokeStyle='#a4553d';c.lineWidth=4;c.beginPath();c.moveTo(x,y);c.lineTo(x+22,y-26);c.stroke();c.strokeStyle='#ffc83d';c.lineWidth=8;c.beginPath();c.moveTo(x-8,y);c.lineTo(x+8,y);c.stroke()
    }
    if(g.next){
@@ -93,8 +107,8 @@ export default function Curling({done}:{done:(n:number)=>void}){
  const from=useRef({x:0,y:0})
  return <>
   <div className="game-score"><span>남은 돌 {left}개 · <b>{score}</b>점{moving&&<em>연타해서 비질!</em>}</span></div>
-  <canvas ref={canvas} className="stage tall" role="img" aria-label="얼음 컬링 경기장. 화살표로 방향과 세기를 맞추고 스페이스로 던져요. 돌이 미끄러질 때 스페이스를 연타하면 더 멀리 가요."
-   onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);if(g.moving){sweep();return}from.current=local(e,w,h);g.pull={x:0,y:0}}}
+  <canvas ref={canvas} className="stage tall" role="img" aria-label="얼음 컬링 경기장. 화살표로 방향과 세기를 맞추고 스페이스로 던져요. 돌이 미끄러질 때 스페이스를 연타하면 더 멀리 가고, 왼쪽이나 오른쪽 화살표를 연타하면 그쪽으로 휘어요."
+   onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);if(g.moving){const x=local(e,w,h).x-(g.mine?.x??w/2);sweep(Math.abs(x)<34?0:Math.sign(x));return}from.current=local(e,w,h);g.pull={x:0,y:0}}}
    onPointerMove={e=>{if(g.pull){const p=local(e,w,h);g.pull={x:p.x-from.current.x,y:p.y-from.current.y}}}}
    onPointerUp={()=>{const p=g.pull;g.pull=null;if(p)release(p.x,p.y)}} onPointerCancel={()=>{g.pull=null}}/>
  </>
