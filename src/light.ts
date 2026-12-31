@@ -3,6 +3,7 @@ import type { VillageLink } from './link'
 import { tickSound } from './fx'
 import { eachShell, life, random } from './festivalTiming'
 import { actions, catalogs, distance, midnight, places, spawn, type Player } from './model'
+import { pin, unpin, wide } from './mapView'
 import { actionKey, performer } from './actions'
 import './light.css'
 
@@ -15,17 +16,6 @@ const coatColors=['#f6b630','#257458','#c92038','#174e3b','#a58ccf','#2c3b65']
 const cream='#fff7e9'
 const ink='#15203c'
 const names=['map','human','animal','object','hats','faces']
-
-// Project the same world coordinates onto the landmarks in the illustrated map.
-const xWorld=[-36,-20,0,20,36]
-const xImage=[.018,.17,.5,.85,.982]
-const zWorld=[-36,-19,0,8,14,36]
-const zImage=[.026,.195,.423,.544,.669,.969]
-function convert(value:number,from:number[],to:number[]) {
-  let i=0
-  while(i<from.length-2 && value>from[i+1])i++
-  return to[i]+(to[i+1]-to[i])*clamp((value-from[i])/(from[i+1]-from[i]),0,1)
-}
 
 function sheep(ctx:CanvasRenderingContext2D,x:number,y:number,s:number) {
   ctx.save()
@@ -70,7 +60,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   const {signal}=controller
   const me=net.position
   let w=1,h=1,mapW=1,mapH=1,left=0,top=0
-  const xy=(p:Point)=>[left+convert(p.x,xWorld,xImage)*mapW,top+convert(p.z,zWorld,zImage)*mapH]
+  const xy=(p:Point)=>{const at=pin(wide,p);return [left+at.x*mapW,top+at.y*mapH]}
   let frame=0,last=0,sendAt=0,movingUntil=0,velocity=0,nextStatus=0
   let target:Point|null=null
   const keys=new Set<string>()
@@ -117,10 +107,8 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   canvas.addEventListener('pointerup',e=>{
     if(flags.paused||show(net.now())||net.state==='waiting'||!e.isPrimary||e.button!==0)return
     const rect=canvas.getBoundingClientRect()
-    target={
-      x:bound(convert(((e.clientX-rect.left)*w/rect.width-left)/mapW,xImage,xWorld)),
-      z:bound(convert(((e.clientY-rect.top)*h/rect.height-top)/mapH,zImage,zWorld))
-    }
+    const p=unpin(wide,((e.clientX-rect.left)*w/rect.width-left)/mapW,((e.clientY-rect.top)*h/rect.height-top)/mapH)
+    target={x:bound(p.x),z:bound(p.z)}
   },{signal})
   const key=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
   function move(stamp:number,dt:number){
@@ -253,7 +241,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   function paint(stamp:number,now:number,photo=false){
     const sec=(now-midnight)/1000
     ctx.fillStyle='#162341';ctx.fillRect(0,0,w,h)
-    const mx=convert(me.x,xWorld,xImage)*mapW,mz=convert(me.z,zWorld,zImage)*mapH
+    const at=pin(wide,me),mx=at.x*mapW,mz=at.y*mapH
     left=clamp(w*.5-mx,w-mapW-65,65)
     top=clamp(h*.57-mz,h-mapH-106,114)
     const map=images[0]
