@@ -81,7 +81,7 @@ function Preview({ body, hat, coat, face }: Look) {
       const target = turn.current + (motion.matches || drag.current ? 0 : .11 * Math.sin(t * .95))
       angle = motion.matches ? target : THREE.MathUtils.damp(angle, target, 13, step)
       avatar.root.rotation.y = angle
-      avatar.update(motion.matches ? .36 : t, false, !motion.matches && now < wave.current)
+      avatar.update(motion.matches ? .36 : t, false, !motion.matches && now < wave.current ? 1 : 0)
       renderer.render(scene, camera)
     })
     return () => {

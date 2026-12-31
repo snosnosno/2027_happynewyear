@@ -1,7 +1,7 @@
 import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
-import {packPlayer,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
+import {packPlayer,readAction,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 type Guest=Position & Profile & {id:string,team:string,follow:boolean}
 type Chat=Message & {team:string,x:number,z:number}
@@ -121,7 +121,8 @@ function profile(p:Profile):Profile{
 function pos(p:Position){
  const x=norm(p.x),z=norm(p.z)
  if(Math.max(Math.abs(x),Math.abs(z))>36)return {}
- return {x,z,h:Math.min(2,Math.max(0,norm(p.h))),a:norm(p.a)%6.2832,wave:p.wave===true}
+ const act=readAction(p)
+ return {x,z,h:Math.min(2,Math.max(0,norm(p.h))),a:norm(p.a)%6.2832,wave:act===1,act}
 }
 const viewLimit=48
 // Reuse bounded top-k scratch storage. Only squared distances are compared.

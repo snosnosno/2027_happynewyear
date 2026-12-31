@@ -5,6 +5,7 @@ import { createFestival } from './festival'
 import { midnight,spawn,lookKey,distance,type Profile } from './model'
 import { tickSound } from './fx'
 import type { VillageLink } from './link'
+import { actionKey,performer } from './actions'
 type Puppet=ReturnType<typeof createAvatar>
 type Model={avatar:Puppet;key:string;tag:HTMLDivElement;name:HTMLElement;message:HTMLElement;shadow:T.Mesh;near:boolean}
 export type Game=ReturnType<typeof startGame>
@@ -25,9 +26,10 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const village=createVillage(scene),fest=createFestival(scene,camera)
  const me=net.position
  const stick={x:0,z:0}
+ const action=performer(me)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.014,hop=0,vy=0,waveEnd=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.014,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
  let take:((blob:Blob|null)=>void)|null=null
@@ -101,8 +103,8 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    })
  }
  function jump(){if(!flags.paused&&hop<=0)vy=5.2}
- function wave(){waveEnd=performance.now()+2300}
- const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE']
+ function act(id:number){action.start(id);changeAt=performance.now()+350}
+ const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6']
  function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
  window.addEventListener('blur',stop,{signal})
  window.addEventListener('keydown',e=>{
@@ -111,7 +113,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
    e.preventDefault();pressed.add(e.code)
    if(e.code==='Space'&&!e.repeat)jump()
-   if(e.code==='KeyE')wave()
+   if(!e.repeat&&actionKey(e.code))act(actionKey(e.code))
  },{signal})
  window.addEventListener('keyup',e=>pressed.delete(e.code),{signal})
  canvas.addEventListener('pointerdown',e=>{
@@ -159,8 +161,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      changeAt=stamp+550
    }
    if(vy!==0||hop){hop=Math.max(0,hop+vy*dt-7*dt*dt);vy=hop?vy-14*dt:0;changeAt=stamp+500}
-   me.h=hop;me.wave=stamp<waveEnd
-   if(me.wave)changeAt=stamp+350
+   const before=me.act
+   me.h=hop;action.update(stamp,walking||hop>0)
+   if(me.act!==before)changeAt=stamp+350
    if(stamp-sendTime>(stamp<changeAt?90:2200)){net.move();sendTime=stamp}
    return walking
  }
@@ -190,12 +193,12 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    shadow.visible=root.visible=!hidden
    return !hidden
  }
- function mark(m:Model,id:string,p:Profile,dist:number,friend=false){
+ function mark(m:Model,id:string,p:Profile,dist:number,act:number,friend=false){
     const tag=m.tag
     const msg=net.bubbles.get(id)
     const active=msg&&msg.end>performance.now()
     if(!flags.labels||!p.name||dist>17||(!active&&dist>10&&!friend)){tag.hidden=true;return}
-    marker.copy(m.avatar.root.position);marker.y+=2.04
+    marker.copy(m.avatar.root.position);marker.y+=act===3?1.15:act===2?1.86:2.04
     marker.project(camera)
     if(marker.z>=1||marker.z<0||Math.abs(marker.x)>1.02){tag.hidden=true;return}
     const x=(marker.x*.5+.5)*width,y=(-marker.y*.5+.5)*height
@@ -227,9 +230,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
     self.avatar.root.rotation.y=me.a
-    self.avatar.update(t,walk,me.wave||(sec>=0&&sec<7))
+    self.avatar.update(t,walk,me.act||(sec>=0&&sec<7?1:0))
     self.shadow.position.set(me.x,.045,me.z)
-    mark(self,net.id,net.profile,0)
+    mark(self,net.id,net.profile,0,me.act)
     const sorted=net.players.slice().sort((a,b)=>distance(a,me)-distance(b,me))
     for(const [i,p] of sorted.entries()){
       const dist=distance(p,me)
@@ -241,9 +244,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       const mov=distance(root.position,p)
       root.position.lerp(marker.set(p.x,p.h,p.z),mov>6?1:1-Math.exp(-10*dt))
       root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
-      m.avatar.update(t+i,mov>.08,p.wave)
+      m.avatar.update(t+i,mov>.08,p.act)
       m.shadow.position.set(root.position.x,.047,root.position.z)
-      if(inView(root,m.shadow))mark(m,p.id,p,dist,p.friend)
+      if(inView(root,m.shadow))mark(m,p.id,p,dist,p.act,p.friend)
       else m.tag.hidden=true
     }
     for(let i=0;i<locals.length;i++){
@@ -258,7 +261,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       const x=p.x+(walk?1.4*Math.sin(u):0),z=p.z+(walk?.95*Math.cos(u):0)
       if(!village.blocked(x,z))root.position.set(x,0,z)
       root.rotation.y=walk?u+Math.PI/2:p.a+Math.sin(t*.71+i)*.16
-      m.avatar.update(t+i,walk,(t+i*2.1)%10<2.2)
+      m.avatar.update(t+i,walk,(t+i*2.1)%10<2.2?1:0)
       m.shadow.position.set(root.position.x,.04,root.position.z);inView(root,m.shadow);m.tag.hidden=true
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
@@ -268,13 +271,13 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  }
  render(last)
  return {
-   stick,jump,wave,stop,resize,
+   stick,jump,act,stop,resize,
    photo:()=>new Promise<Blob|null>(resolve=>{take=resolve}),
    warp(x=spawn.x,z=spawn.z){
       stop()
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
-      me.x=x;me.z=z;me.a=Math.PI
+      action.stop();me.x=x;me.z=z;me.a=Math.PI
       yaw=0;pitch=.014;zoom=1;net.move()
       return true
    },

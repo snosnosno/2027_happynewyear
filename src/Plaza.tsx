@@ -3,7 +3,7 @@ import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as
 import Wardrobe from './Wardrobe'
 import Credit from './Credit'
 import Welcome,{firstVisit} from './Welcome'
-import {type Profile,type Message,places,midnight,catalogs,timeText,distance} from './model'
+import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
 import './plaza.css'
@@ -26,6 +26,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const [msgs,setMsgs]=useState<Message[]>([])
  const [toast,setToast]=useState('')
  const [conn,setConn]=useState<{s:Connection,n:number}>({s:'joining',n:0})
+ const [acting,setActing]=useState(false)
  const [free,freeView]=useState(false)
  const [current,setCurrent]=useState(0)
  const [follow,setFollow]=useState(true),[photo,setPhoto]=useState('')
@@ -51,7 +52,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
    net.current=n
    const update=()=>{
      const time=n.now()-midnight;setPhase(time)
-     if(time>=-10000&&time<0){setPanel(null);openChat(false);setPhoto('')}
+     if(time>=-10000&&time<0){setPanel(null);openChat(false);setPhoto('');setActing(false)}
      let place=0,best=11
      places.forEach((a,i)=>{const d=distance(n.position,a);if(d<best){place=i;best=d}})
      setCurrent(place)
@@ -94,12 +95,12 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  flags.current.labels=!quiet&&!photo
  flags.current.free=free
  flags.current.low=low
- useEffect(()=>{if(blocked)engine.current?.stop()},[blocked])
+ useEffect(()=>{if(blocked){engine.current?.stop();setActing(false)}},[blocked])
  useEffect(()=>{
    const key=(e:KeyboardEvent)=>{
      if(e.isComposing)return
      if(e.key==='Escape'){
-       openChat(false);setPhoto('');setPanel(null);select('');return
+       openChat(false);setPhoto('');setPanel(null);select('');setActing(false);return
      }
      if(e.key==='Enter'&&!blocked&&!quiet&&!(e.target as HTMLElement)?.closest?.('button,a,input,textarea,select')){e.preventDefault();openChat(true)}
    }
@@ -164,7 +165,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
    const link=location.origin+'/?join='+code
    try{await navigator.clipboard.writeText(link);announce('초대 링크를 복사했어요.')}catch{window.prompt('초대 링크를 복사해 주세요.',link)}
  }
- return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false)}}}>
+ return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
   <div className="world" ref={host}/>
   {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
   <div className="vignette"/>
@@ -187,7 +188,10 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <nav className="tools" aria-label="광장 도구">
      <button onClick={()=>setPanel('wardrobe')}><span><Shirt/></span>옷장</button>
      <button onClick={()=>setPanel('faces')}><span><Smile/></span>표정</button>
-     <button onClick={()=>{engine.current?.wave();showHint(false)}}><span><Hand/></span>인사</button>
+     <button aria-expanded={acting} aria-controls="actions" onClick={()=>{setActing(!acting);showHint(false)}}><span><Hand/></span>행동</button>
+     {acting&&<div className="actions" id="actions" role="group" aria-label="행동 고르기">
+      {actions.map((a,i)=>i>0&&<button key={i} onClick={()=>{engine.current?.act(i);setActing(false)}}><i aria-hidden>{a.emoji}</i>{a.name}<kbd>{i}</kbd></button>)}
+     </div>}
      <button onClick={snap}><span><Camera/></span>사진</button>
      <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
     </nav>
@@ -232,7 +236,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
     <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>
     <label className="setting">가벼운 2D 지도 모드<input type="checkbox" checked={light} onChange={()=>setLight(!light)}/></label>
-    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
+    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프 · 숫자 1~6으로 행동<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
     <button className="plain" onClick={()=>go(0,8)}><RotateCcw/> 광장으로 돌아가기</button>
     <button className="plain leave" onClick={exit}><LogOut/> 마을 나가기</button>
   </Sheet>}

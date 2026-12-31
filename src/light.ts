@@ -2,7 +2,8 @@ import type { Game } from './game'
 import type { VillageLink } from './link'
 import { tickSound } from './fx'
 import { eachShell, life, random } from './festivalTiming'
-import { catalogs, distance, midnight, places, spawn, type Player } from './model'
+import { actions, catalogs, distance, midnight, places, spawn, type Player } from './model'
+import { actionKey, performer } from './actions'
 import './light.css'
 
 type Settings = { paused:boolean; reduced:boolean; labels:boolean; free:boolean; low:boolean }
@@ -53,7 +54,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   canvas.className='light-stage'
   canvas.setAttribute('role','img')
   canvas.tabIndex=0
-  canvas.setAttribute('aria-label','열두시 마을 지도. 방향키나 WASD로 걷거나 이동할 곳을 누르세요. 스페이스바로 점프하고 E로 인사합니다.')
+  canvas.setAttribute('aria-label','열두시 마을 지도. 방향키나 WASD로 걷거나 이동할 곳을 누르세요. 스페이스바로 점프하고 숫자 1부터 6으로 행동합니다.')
   const ctx=canvas.getContext('2d',{alpha:false})!
   const status=document.createElement('div')
   status.className='light-status'
@@ -70,10 +71,11 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   const me=net.position
   let w=1,h=1,mapW=1,mapH=1,left=0,top=0
   const xy=(p:Point)=>[left+convert(p.x,xWorld,xImage)*mapW,top+convert(p.z,zWorld,zImage)*mapH]
-  let frame=0,last=0,sendAt=0,movingUntil=0,waveUntil=0,velocity=0,nextStatus=0
+  let frame=0,last=0,sendAt=0,movingUntil=0,velocity=0,nextStatus=0
   let target:Point|null=null
   const keys=new Set<string>()
   const stick={x:0,z:0}
+  const action=performer(me)
   const show=(now:number)=>now>=midnight&&now<midnight+30000&&!flags.free
   function resize(){
     w=Math.max(1,el.clientWidth);h=Math.max(1,el.clientHeight)
@@ -91,11 +93,11 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   function jump(){
     if(!flags.paused&&net.state!=='waiting'&&!velocity&&me.h<=0)velocity=5.2
   }
-  function wave(){if(!flags.paused)waveUntil=performance.now()+2300}
+  function act(id:number){if(!flags.paused){action.start(id);movingUntil=performance.now()+350}}
   function stop(){keys.clear();stick.x=stick.z=0;target=null}
   function warp(x=spawn.x,z=spawn.z){
     if(!Number.isFinite(x+z))return false
-    stop()
+    stop();action.stop()
     me.x=bound(x);me.z=bound(z);me.a=Math.PI
     net.move()
     return true
@@ -105,10 +107,10 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     if(flags.paused||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
     const target=e.target as HTMLElement
     if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
-    if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE'].includes(e.code))return
+    if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space'].includes(e.code)&&!actionKey(e.code))return
     keys.add(e.code)
     e.preventDefault()
-    if(!e.repeat&&e.code==='KeyE')wave()
+    if(!e.repeat&&actionKey(e.code))act(actionKey(e.code))
     if(!e.repeat&&e.code==='Space')jump()
   },{signal})
   window.addEventListener('keyup',e=>keys.delete(e.code),{signal})
@@ -130,7 +132,8 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       if(Math.hypot(x,z)<.095){target=null;x=z=0}
     }
     const speed=Math.hypot(x,z)
-    if(speed>.08&&!flags.paused&&net.state!=='waiting'&&!show(net.now())){
+    const walking=speed>.08&&!flags.paused&&net.state!=='waiting'&&!show(net.now())
+    if(walking){
       const step=Math.min(4.65*dt,target?speed:100)/speed
       me.x=bound(me.x+step*x)
       me.z=bound(me.z+step*z)
@@ -142,8 +145,9 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       velocity=me.h?velocity-14*dt:0
       movingUntil=stamp+350
     }
-    me.wave=stamp<waveUntil
-    if(me.wave)movingUntil=stamp+350
+    const before=me.act
+    action.update(stamp,walking||me.h>0)
+    if(me.act!==before)movingUntil=stamp+350
     if(stamp>=sendAt||(movingUntil>stamp&&sendAt-stamp>110)){
       net.move();sendAt=stamp+(movingUntil>stamp?91:2100)
     }
@@ -185,10 +189,10 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       portrait(4,p.hat,x-.78*r,center-.66*r,r*.38,cream)
       portrait(5,p.face,x+.8*r,center+.51*r,r*.37,cream)
     }
-    if(p.wave){
+    if(p.act){
       ctx.save();ctx.translate(x+r,center-r*.77)
-      if(!flags.reduced)ctx.rotate(.36*Math.sin(stamp*.016))
-      ctx.font='24px sans-serif';ctx.textAlign='center';ctx.fillText('👋',0,0)
+      if(!flags.reduced&&[1,4,6].includes(p.act))ctx.rotate(.36*Math.sin(stamp*.016))
+      ctx.font='24px sans-serif';ctx.textAlign='center';ctx.fillText(actions[p.act].emoji,0,0)
       ctx.restore()
     }
     if(photo||!flags.labels)return
@@ -316,7 +320,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   }
   render(performance.now())
   return {
-    stick,jump,wave,stop,warp,resize,
+    stick,jump,act,stop,warp,resize,
     photo:()=>new Promise<Blob|null>(resolve=>{
       const stamp=performance.now(),now=net.now()
       paint(stamp,now,true)
