@@ -177,12 +177,12 @@
 .messages .call svg{color:inherit}
 /* Party speech is gold with a red tag, both over a head and in the chat box. */
 .nametag.ours{z-index:3}
-.nametag.ours span:not(:empty){background:var(--gold);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;font-size:18px;padding:15px 18px 12px;margin-bottom:15px;border:3px solid #fffaf0;box-shadow:0 4px #a8762c,0 0 22px #ffd273b3;animation:speak .38s cubic-bezier(.3,1.7,.5,1)}
-.nametag.ours span:not(:empty):after{background:var(--gold);bottom:-10px;border:solid #fffaf0;border-width:0 3px 3px 0}
-.nametag.ours span:not(:empty):before{content:'모임';position:absolute;top:-14px;left:50%;transform:translateX(-50%);padding:2px 10px;border-radius:20px;background:var(--crimson);color:#fff;font:400 13px/1.4 Jua}
+.nametag.ours span:not(:empty){background:var(--tone,var(--gold));color:var(--ink);word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;font-size:18px;padding:15px 18px 12px;margin-bottom:15px;border:3px solid #fffaf0;box-shadow:0 4px #a8762c,0 0 22px #ffd273b3;animation:speak .38s cubic-bezier(.3,1.7,.5,1)}
+.nametag.ours span:not(:empty):after{background:var(--tone,var(--gold));bottom:-10px;border:solid #fffaf0;border-width:0 3px 3px 0}
+.nametag.ours span:not(:empty):before{content:attr(data-party);white-space:nowrap;position:absolute;top:-14px;left:50%;transform:translateX(-50%);padding:2px 10px;border-radius:20px;background:var(--crimson);color:#fff;font:400 13px/1.4 Jua}
 @keyframes speak{0%{transform:scale(.6);opacity:0}}
 .msg.kin{align-items:center}
-.msg.kin span{flex:0 1 auto;padding:9px 14px;border-radius:5px 18px 18px;background:var(--gold);color:var(--ink);font-weight:600}
+.msg.kin span{flex:0 1 auto;padding:9px 14px;border-radius:5px 18px 18px;background:var(--tone,var(--gold));color:var(--ink);font-weight:600}
 @media(pointer:coarse),(max-width:880px){.chat-fold em{position:absolute;top:-10px;right:-2px}}
 /* The new year greeting that follows the fireworks. */
 .greeting{position:absolute;z-index:7;top:max(5vh,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;pointer-events:none;text-align:center;color:#fffaf0;font-size:clamp(15px,1.5vw,24px);text-shadow:0 2px 8px #071236,0 0 18px #071236;animation:arrive 10s both}
@@ -190,3 +190,19 @@
 .greeting strong{display:block;font-weight:400;font-size:clamp(33px,5.4vw,84px);line-height:1.25;color:var(--gold);text-shadow:0 .05em #8e3439,0 .1em .35em #071236}
 @media(max-width:720px){.greeting strong{font-size:10.4vw}.greeting{top:calc(max(12px,env(safe-area-inset-top)) + 66px)}}
 @media(max-height:540px) and (orientation:landscape){.greeting strong{font-size:34px}.greeting{top:44px}}
+/* Several parties: one tab each in the chat box, one card each in the party sheet. */
+.party-tabs{display:flex;gap:7px;overflow-x:auto;padding:11px 2px 5px;flex-shrink:0;scrollbar-width:none}
+.party-tabs button{flex-shrink:0;padding:7px 13px;border-radius:20px;font-size:15px;box-shadow:inset 0 0 0 2px var(--tone)}
+.party-tabs [aria-pressed=true]{background:var(--tone);color:var(--ink)}
+.party-tabs em{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;margin-left:6px;border-radius:20px;background:var(--crimson);color:#fff;font:600 13px Fredoka}
+.party{border-radius:18px;background:#fff;border:2px solid var(--tone);padding:13px 16px 9px;margin:12px 0}
+.party header,.party>div:not(.setting){display:flex;justify-content:space-between;align-items:center;gap:10px}
+.party small{color:#52617c;font-size:14px}
+.party>strong{display:block;font:600 21px Fredoka;letter-spacing:.12em;color:var(--pine);margin:5px 0 9px}
+.party .subpill{width:100%}
+.party>div:not(.setting) button{padding:10px 2px;font-size:16px;color:var(--pine)}
+.party>div:not(.setting) .leave{color:#af2635}
+.party .setting{border-bottom:0;border-top:1px solid #e4dcc9;padding:6px 0;min-height:44px;font-size:16px}
+.party-add{display:flex;gap:9px;margin:14px 0 4px}
+.party-add input{flex:1;min-width:0;border:2px solid #e1dbcf;border-radius:15px;padding:10px 14px;background:#fff;font-size:16px}
+.party-add button{padding:0 19px;border-radius:15px;background:var(--pine);color:#fff}

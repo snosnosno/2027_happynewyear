@@ -251,6 +251,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     const text=active?msg.msg:''
     if(m.message.textContent!==text)m.message.textContent=text
     tag.classList.toggle('ours',ours)
+    if(ours&&m.message.dataset.party!==msg.tag){m.message.dataset.party=msg.tag;m.message.style.setProperty('--tone',msg.tone)}
  }
  let last=performance.now(),begin=last
  function render(stamp:number){

@@ -1,19 +1,20 @@
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore,type CSSProperties,type PointerEvent,type ReactNode} from 'react'
-import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
+import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Plus,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
 import Wardrobe from './Wardrobe'
 import Credit from './Credit'
 import Welcome,{firstVisit} from './Welcome'
-import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions} from './model'
+import {type Profile,type Message,places,midnight,catalogs,timeText,distance,actions,maxParties,partyCode,roomLength} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
 import Minigames from './games/Minigames'
 import {spots} from './games/spots'
 import {pin,wide,tall} from './mapView'
+import {partyLabel,tones,type Party} from './parties'
 import {arrivals,greeting} from './copy'
 import {onSounding,play,setMood,sounding,type Choice} from './fx'
 import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
-type Props={invited:boolean;profile:Profile;code:string;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
+type Props={parties:Party[];first:string;join:(code:string)=>boolean;create:()=>string;leave:(code:string)=>void;keep:(code:string)=>void;profile:Profile;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
 type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
@@ -23,15 +24,18 @@ function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,chil
   </section></div>
 }
 const statusLabel:Record<Connection,string>={joining:'접속 중',waiting:'입장 대기 중',offline:'다시 연결 중',slow:'연결 지연',live:''}
-export default function Plaza({profile,store,sound:choice,change,toggleAll,code,exit,invited}:Props){
+export default function Plaza({profile,store,sound:choice,change,toggleAll,exit,parties,first,join,create,leave,keep}:Props){
  const {music,effects:sound}=choice,audible=useSyncExternalStore(onSounding,sounding)&&(music||sound)
  const toggle=()=>change({music,effects:!sound})
  const host=useRef<HTMLDivElement>(null),engine=useRef<Game|null>(null),net=useRef<VillageLink|null>(null)
  const [light,setLight]=useState(false)
  const [phase,setPhase]=useState(Date.now()-midnight)
  const [panel,setPanel]=useState<Panel>(null)
- const [chat,openChat]=useState(false), [party,inParty]=useState(invited)
- const [read,setRead]=useState(0)
+ const [chat,openChat]=useState(false), [party,inParty]=useState(()=>parties.some(p=>!p.fresh))
+ const [chosen,choose]=useState(first),active=parties.find(p=>p.code===chosen)??parties[0]
+ // When each party was last read, and the party whose leave button was tapped once.
+ const [read,setRead]=useState<Record<string,number>>({}),[leaving,setLeaving]=useState('')
+ const [entry,setEntry]=useState(''),several=parties.length>1
  const [msgs,setMsgs]=useState<Message[]>([])
  const [toast,setToast]=useState('')
  const [conn,setConn]=useState<{s:Connection,n:number}>({s:'joining',n:0})
@@ -58,9 +62,9 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
    timer.current=window.setTimeout(()=>setToast(''),3300)
  },[])
  useEffect(()=>{
-   const n=new VillageLink(profile,code,{
+   const n=new VillageLink(profile,parties,{
      status:(s,n)=>setConn({s,n}),
-     chat:m=>{play(m.from===n.id?'send':'receive');setMsgs(old=>[...old.slice(-69),m])},
+     chat:m=>{play(m.from===n.id?'send':'receive');setMsgs(old=>[...old.slice(-139),m])},
      notice:announce
    })
    net.current=n
@@ -145,9 +149,13 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
      viewport.removeEventListener('scroll',fit)
    }
  },[chat,party])
- useEffect(()=>{if(chat&&log.current)log.current.scrollTop=log.current.scrollHeight},[chat,party,msgs])
+ useEffect(()=>{if(chat&&log.current)log.current.scrollTop=log.current.scrollHeight},[chat,party,active.code,msgs])
  // Party messages count as read while the party tab is open.
- useEffect(()=>{if(chat&&party)setRead(msgs.at(-1)?.at??0)},[chat,party,msgs])
+ useEffect(()=>{if(chat&&party)setRead(old=>({...old,[active.code]:msgs.filter(m=>m.code===active.code).at(-1)?.at??0}))},[chat,party,active.code,msgs])
+ useEffect(()=>{net.current?.setParties(parties)},[parties])
+ // A party that a friend has joined is no longer an empty one to be replaced.
+ const met=parties.find(p=>p.fresh&&net.current?.players.some(v=>v.parties?.includes(p.code)))?.code
+ useEffect(()=>{if(met)keep(met)},[met])
  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
  // Greet the visitor once at each place, when nothing else is on screen.
  useEffect(()=>{
@@ -192,16 +200,31 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
  function chatSend(){
     const s=input.current?.value.trim()
     if(!s)return
-    if(!net.current?.talk(s,party)){announce('연결이 돌아오면 다시 보내 주세요.');return}
+    if(!net.current?.talk(s,party?active.code:'')){announce('연결이 돌아오면 다시 보내 주세요.');return}
     input.current!.value=''
     input.current?.focus()
  }
- const heard=msgs.filter(m=>!net.current?.blocked.has(m.from)),rows=heard.filter(m=>m.party===party)
- const unread=heard.filter(m=>m.party&&m.at>read&&m.from!==net.current?.id).length
- const talk=(ours:boolean)=>{inParty(ours);openChat(true)}
- const share=async()=>{
-   const link=location.origin+'/?join='+code
+ const label=(p:Party)=>partyLabel(p.code,parties)
+ const members=(code:string)=>friends.filter(f=>f.parties?.includes(code))
+ const heard=msgs.filter(m=>!net.current?.blocked.has(m.from)&&(!m.party||parties.some(p=>p.code===m.code)))
+ const rows=heard.filter(m=>party?m.party&&m.code===active.code:!m.party)
+ const fresh=heard.filter(m=>m.party&&m.at>(read[m.code!]??0)&&m.from!==net.current?.id),unread=fresh.length
+ const unreadIn=(code:string)=>fresh.filter(m=>m.code===code).length
+ // Open the party with the newest unread message, unless the open one has some.
+ const talk=()=>{
+   if(unread){inParty(true);if(!party||!unreadIn(active.code))choose(fresh.at(-1)!.code!)}
+   openChat(true)
+ }
+ const enter=(code:string)=>{inParty(true);choose(code);openChat(true);setPanel(null)}
+ const share=async(p:Party)=>{
+   keep(p.code)
+   const link=location.origin+'/?join='+p.code
    try{await navigator.clipboard.writeText(link);announce('초대 링크를 복사했어요.')}catch{window.prompt('초대 링크를 복사해 주세요.',link)}
+ }
+ const add=(code:string)=>{
+   if(!code){announce('8자리 모임 코드를 확인해 주세요.');return}
+   if(!join(code)){announce('모임은 '+maxParties+'개까지 참여할 수 있어요.');return}
+   choose(code);inParty(true);setEntry('');announce(partyLabel(code,parties)+' 모임에 들어왔어요.')
  }
  return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false);setActing(false)}}}>
   <div className="world" ref={host}/>
@@ -219,7 +242,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
-    <button className="chat-fold" aria-label={(party?'모임 대화':'근처 대화')+(unread?', 새 모임 메시지 '+unread+'개':'')} onClick={()=>talk(party||unread>0)}>
+    <button className="chat-fold" aria-label={(party?'모임 대화':'근처 대화')+(unread?', 새 모임 메시지 '+unread+'개':'')} onClick={talk}>
      <span><MessageCircle/> {party?'모임 대화':'근처 대화'} {unread>0&&<em>{unread}</em>}<ChevronRight/></span>
      <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:party?'친구에게 인사 남기기':'새해 인사 남기기'}<kbd>Enter</kbd></small>
     </button>
@@ -237,17 +260,18 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
     {hint&&!light&&!welcome&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기　·　F로 눈 던지기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}
    {chat&&<section className="chatbox">
-    <header><button className={party?'chosen ours':'ours'} onClick={()=>inParty(true)}>모임 대화 {friends.length+1}{unread>0&&<em>{unread}</em>}</button><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
+    <header><button className={party?'chosen ours':'ours'} onClick={()=>inParty(true)}>모임 대화{several?'':' '+(friends.length+1)}{unread>0&&<em>{unread}</em>}</button><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
+    {party&&several&&<div className="party-tabs" role="group" aria-label="대화할 모임">{parties.map(p=><button key={p.code} aria-pressed={p===active} style={{'--tone':tones[p.tone]} as CSSProperties} onClick={()=>choose(p.code)}>{label(p)} {members(p.code).length+1}{unreadIn(p.code)>0&&<em>{unreadIn(p.code)}</em>}</button>)}</div>}
     <div className="messages" ref={log} aria-live="polite">
-     <p>{party?'같은 링크로 들어온 친구에게만 보여요. 멀리 있어도 이야기할 수 있어요.':'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
-     {party&&!friends.length&&<button className="subpill call" onClick={share}><Copy/>초대 링크 복사하고 친구 부르기</button>}
-     {rows.map(m=><div className={'msg'+(m.party?' kin':'')} key={m.id}>
+     <p>{party?(several?label(active)+' 모임 친구에게만 보여요. 다른 모임에는 보이지 않아요.':'같은 링크로 들어온 친구에게만 보여요. 멀리 있어도 이야기할 수 있어요.'):'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
+     {party&&!members(active.code).length&&<button className="subpill call" onClick={()=>share(active)}><Copy/>초대 링크 복사하고 친구 부르기</button>}
+     {rows.map(m=><div className={'msg'+(m.party?' kin':'')} style={m.party?{'--tone':tones[active.tone]} as CSSProperties:undefined} key={m.id}>
       <bdi className={net.current?.id===m.from?'mine':''}>{m.name}</bdi><span>{m.text}</span>
       {m.from!==net.current?.id&&<button aria-label="대화 관리" onClick={()=>select(selected===m.id?'':m.id)}><Ellipsis size={18}/></button>}
       {selected===m.id&&<div className="mod"><button onClick={()=>{net.current?.mute(m.from,true);select('');announce('이웃을 차단했어요.')}}>차단</button><button onClick={()=>{net.current?.send({t:'report',id:m.id});select('')}}>신고</button></div>}
      </div>)}
     </div>
-    <div className="say"><input ref={input} aria-label="메시지" enterKeyHint="send" placeholder={party?'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
+    <div className="say"><input ref={input} aria-label="메시지" enterKeyHint="send" placeholder={party?several?label(active)+' 모임에 말하기':'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
    </section>}
   </>}
   {welcome&&ready&&!quiet&&<Welcome name={profile.name} after={phase>=0} close={()=>setWelcome(false)}/>}
@@ -270,11 +294,17 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
     <div className="faces">{catalogs[5].map((n,i)=><button aria-pressed={profile.face===i} key={i} onClick={()=>save({...profile,face:i})}><span style={{backgroundPosition:i%3*50+'% '+Math.floor(i/3)*100+'%'}}/>{n}</button>)}</div>
   </Sheet>}
   {panel==='party'&&<Sheet title="친구와 만나기" close={close}>
-    <p>링크를 보내 친구를 부르세요. 같은 링크로 들어오면 마을 어디서든 우리끼리만 보이는 모임 대화를 나눌 수 있어요.</p>
-    <strong className="code-input">{code}</strong><button className="cta" onClick={share}>초대 링크 복사 <Copy/></button>
+    <p>링크를 보내 친구를 부르세요. 모임마다 대화가 따로 있고, {maxParties}개까지 함께 참여할 수 있어요.</p>
+    {parties.map(p=><section className="party" key={p.code} style={{'--tone':tones[p.tone]} as CSSProperties}>
+     <header><span className="party-name"><i/>{label(p)}</span><small>{p.fresh?'아직 나 혼자':members(p.code).length+1+'명'}</small></header>
+     <strong>{p.code}</strong>
+     <button className="subpill" onClick={()=>share(p)}><Copy/>초대 링크 복사</button>
+     <div><button onClick={()=>enter(p.code)}>대화 열기</button>{!p.fresh&&<button className="leave" onClick={()=>{if(leaving===p.code){leave(p.code);setLeaving('');if(p===active&&input.current)input.current.value='';announce(label(p)+' 모임에서 나왔어요.')}else setLeaving(p.code)}}>{leaving===p.code?'정말 나갈까요?':'나가기'}</button>}</div>
+     {members(p.code).map(f=><div className="setting" key={f.id}><bdi>{f.name}</bdi><button disabled={!f.follow} onClick={()=>go(f.x+.88,f.z)}>친구에게 가기</button></div>)}
+    </section>)}
+    <form className="party-add" onSubmit={e=>{e.preventDefault();add(partyCode(entry.trim().toUpperCase()))}}><input value={entry} aria-label="받은 모임 코드" placeholder="받은 모임 코드" maxLength={roomLength} autoComplete="off" onChange={e=>setEntry(e.target.value.toUpperCase())}/><button>추가</button></form>
+    {!parties.some(p=>p.fresh)&&parties.length<maxParties&&<button className="plain" onClick={()=>{const code=create();if(code)choose(code)}}><Plus/> 새 모임 만들기</button>}
     <label className="setting">친구가 내 옆으로 이동하기<input type="checkbox" checked={follow} onChange={()=>{setFollow(!follow);if(net.current){net.current.follow=!follow;net.current.edit(profile)}}}/></label>
-    {friends.map(p=><div className="setting" key={p.id}><bdi>{p.name}</bdi><button disabled={!p.follow} onClick={()=>go(p.x+.88,p.z)}>친구에게 가기</button></div>)}
-    <button className="plain" onClick={()=>{close();talk(true)}}><MessageCircle/> 모임 대화 열기</button>
   </Sheet>}
   {panel==='settings'&&<Sheet title="마을 설정" close={close}>
     <label className="setting">배경음악<input type="checkbox" checked={music} onChange={()=>change({music:!music,effects:sound})}/></label>

@@ -2,14 +2,16 @@ import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
 import type {Hit,Throw} from '../src/games/rules.js'
-import {isRoom,packPlayer,readAction,validCode,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
+import {isRoom,packPlayer,readAction,validCode,validParties,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 // `room` is empty in the public village. Nothing may cross between two rooms.
-type Guest=Position & Profile & {id:string,team:string,room:string,follow:boolean}
+// `team` is the first party. `teams` lists them all, only when there are several.
+type Guest=Position & Profile & {id:string,team:string,teams?:string[],room:string,follow:boolean}
 type Chat=Message & {team:string,room:string,x:number,z:number}
 type Snow={id:string,at:number,room:string}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
-type Peer={ws:WebSocket,compact:boolean,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+// `codes` maps each party's hash to its code and never leaves this process.
+type Peer={ws:WebSocket,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:(Chat|Snow)[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -73,15 +75,19 @@ function flushChats(){
 }
 // Rows from an instance that predates rooms carry no room. They are public.
 const sameRoom=(a:{room?:string},b:{room?:string})=>(a.room??'')===(b.room??'')
+const teamsOf=(g:Guest)=>g.teams??[g.team]
 function deliver(m:Chat){
   if(inbox.has(m.id)||Date.now()-m.at>7000)return
   inbox.set(m.id,m)
   const {x,z,team,room,...event}=m
-  const item={id:m.id,from:m.from,encoded:JSON.stringify(event)}
+  // Only members receive a party message, and every member knows its code.
+  let code:string|undefined
+  if(m.party)for(const p of peers)if((code=p.codes.get(team)))break
+  const item={id:m.id,from:m.from,encoded:JSON.stringify(code?{...event,code}:event)}
   for(const p of peers){
     if(!p.active || !sameRoom(p.who,m) || p.blocked.has(m.from))continue
     const dx=p.who.x-x,dz=p.who.z-z
-    if(m.party ? p.who.team!==team : dx*dx+dz*dz>225)continue
+    if(m.party ? !p.codes.has(team) : dx*dx+dz*dz>225)continue
     if(p.outbox.length<400)p.outbox.push(item)
   }
   flushTimer??=setTimeout(flushChats,38)
@@ -130,7 +136,7 @@ async function sync(){
     const seated=new Set(batch.slice(0,data.seats))
     for(const p of all){
       const ok=seated.has(p)
-      if(ok!==p.active||!ok)send(p.ws,ok?{t:'join',id:p.who.id,now:Date.now()}:{t:'queue',index:++waiting})
+      if(ok!==p.active||!ok)send(p.ws,ok?{t:'join',id:p.who.id,now:Date.now(),...(p.multi?{codes:[...p.codes.values()]}:{})}:{t:'queue',index:++waiting})
       if(!ok)p.lastState=undefined
       p.active=ok
     }
@@ -150,6 +156,8 @@ async function sync(){
 }
 const norm=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?Math.round(v*100)/100:0
 const group=(s:string)=>createHash('sha256').update(s).digest('hex').slice(0,24)
+const hashed=(codes:string[])=>new Map(codes.map(c=>[group(c),c]))
+const joined=(codes:Map<string,string>)=>{const teams=[...codes.keys()];return {team:teams[0],teams:teams.length>1?teams:undefined}}
 function profile(p:Profile):Profile{
   return {body:p.body,face:p.face,coat:p.coat,hat:p.hat,name:p.name.trim()}
 }
@@ -162,7 +170,13 @@ function pos(p:Position){
 const viewLimit=48
 type Encoded={public:string,party:string}[]
 // Everyone who shares one room, with their encoded forms made on demand.
-type Scene={list:Guest[],packed?:Encoded,legacy?:Encoded}
+type Scene={list:Guest[],members?:Map<string,number[]>,packed?:Encoded,legacy?:Encoded}
+function membersOf(scene:Scene){
+ if(scene.members)return scene.members
+ const members=scene.members=new Map<string,number[]>()
+ scene.list.forEach((g,i)=>{for(const t of teamsOf(g)){const m=members.get(t);if(m)m.push(i);else members.set(t,[i])}})
+ return members
+}
 // Reuse bounded top-k scratch storage. Only squared distances are compared.
 const ranks=new Float64Array(viewLimit)
 const selected=new Uint16Array(viewLimit)
@@ -179,7 +193,7 @@ function frame(){
    inbox.delete(id)
  }
  // The previous site can still reconnect from an open browser tab.
- const serialize=(list:Guest[],compact:boolean)=>list.map(({team,room,follow,...avatar})=>{
+ const serialize=(list:Guest[],compact:boolean)=>list.map(({team,teams,room,follow,...avatar})=>{
    const stranger={...avatar,friend:false,follow:false},friend={...avatar,friend:true,follow}
    return {
      public:JSON.stringify(compact?packPlayer(stranger):stranger),
@@ -195,13 +209,16 @@ function frame(){
    const scene=rooms.get(me.room)!,list=scene.list,total=list.length
    const visible=p.compact?(scene.packed??=serialize(list,true)):(scene.legacy??=serialize(list,false))
    const prefix='{"t":"state","count":'+total+',"slow":'+slow+',"players":['
+   // Bit n marks the players who share this visitor's n-th party.
+   const shared=new Uint8Array(total),members=membersOf(scene)
+   teamsOf(me).forEach((t,bit)=>{for(const i of members.get(t)??[])shared[i]|=1<<bit})
    let n=0
    for(let i=0;i<total;i++){
      const v=list[i]
      if(v.id===me.id||(p.blocked.size&&p.blocked.has(v.id)))continue
      const dx=v.x-me.x,dz=v.z-me.z
      // The largest possible squared distance in the 72m square is 10,368.
-     const rank=dx*dx+dz*dz-(v.team===me.team?11000:0)
+     const rank=dx*dx+dz*dz-(shared[i]?11000:0)
      if(n===viewLimit && rank>=ranks[viewLimit-1])continue
      let j=n<viewLimit?n++:viewLimit-1
      while(j>0 && rank<ranks[j-1]){
@@ -215,7 +232,7 @@ function frame(){
    encoded.length=n
    for(let j=0;j<n;j++){
      const i=selected[j]
-     encoded[j]=list[i].team===me.team ? visible[i].party : visible[i].public
+     encoded[j]=!shared[i] ? visible[i].public : p.multi&&p.compact ? visible[i].party.slice(0,-1)+','+shared[i]+']' : visible[i].party
    }
    // Keep spectators synchronized without resending a full stationary crowd
    // every 160 ms. The periodic refresh also keeps idle connections alive.
@@ -239,10 +256,11 @@ wss.on('connection',(ws:WebSocket)=>{
   if(!m||typeof m!=='object')return
   const now=Date.now()
   if(!p){
-   if(m.t!=='hello'||!validProfile(m.profile)||!validCode(m.code))return ws.close(1008,'hello')
-   const team=group(m.code)
-   const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),team,room:isRoom(m.code)?team:'',follow:m.follow===true}
-   p={ws,who,compact:m.compact===true,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   if(m.t!=='hello'||!validProfile(m.profile)||!validCode(m.code)||(m.codes!==undefined&&!validParties(m.codes)))return ws.close(1008,'hello')
+   const multi=m.codes!==undefined,codes=hashed(multi?m.codes:[m.code])
+   const parties=joined(codes)
+   const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),...parties,room:!multi&&isRoom(m.code)?parties.team:'',follow:m.follow===true}
+   p={ws,who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now
@@ -259,6 +277,11 @@ wss.on('connection',(ws:WebSocket)=>{
     p.edited=now
     Object.assign(p.who,profile(m.profile),{follow:m.follow===true})
   }
+  // The answer confirms the order that the numbers in later snapshots refer to.
+  if(m.t==='parties'&&p.multi&&validParties(m.codes)){
+    p.codes=hashed(m.codes);Object.assign(p.who,joined(p.codes))
+    send(ws,{t:'parties',codes:m.codes});lastSync=0
+  }
   if(m.t==='mute'&&typeof m.id==='string'&&m.id.length<=20){
     if(m.value&&p.blocked.size<200)p.blocked.add(m.id);else p.blocked.delete(m.id)
   }
@@ -268,8 +291,11 @@ wss.on('connection',(ws:WebSocket)=>{
     if(now-p.chat<1900)return send(ws,{t:'notice',text:'메시지는 2초에 한 번 보낼 수 있어요.'})
     if(/https?:|www\.|discord\.gg|카톡방/iu.test(text))return send(ws,{t:'notice',text:'외부 링크는 보낼 수 없어요.'})
     p.chat=now
-    const {id,name,x,z,team,room}=p.who
-    const event={id:randomUUID(),from:id,name,x,z,team,room,at:now,text,party:m.party===true}
+    const {id,name,x,z,room}=p.who,party=m.party===true
+    // A visitor with several parties names one. It must be one of their own.
+    const team=party&&typeof m.code==='string'?group(m.code):p.who.team
+    if(party&&!p.codes.has(team))return
+    const event={id:randomUUID(),from:id,name,x,z,team,room,at:now,text,party}
     pending.push(event);deliver(event)
     lastSync=0
   }

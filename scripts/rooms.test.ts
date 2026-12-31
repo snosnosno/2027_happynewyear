@@ -1,62 +1,17 @@
-// Private rooms: two server processes share a stand-in for ny27_exchange, so
-// both the same-instance path and the database path are checked for leaks.
+// Tabs opened while private rooms existed stay apart from the village until refreshed.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import http from 'node:http'
-import {spawn,type ChildProcess} from 'node:child_process'
-import {once} from 'node:events'
 import {setTimeout as pause} from 'node:timers/promises'
-import {WebSocket} from 'ws'
-import {unpackPlayer,type Player} from '../src/model.ts'
+import {say,until,village,type Client} from './twoServers.ts'
 
-type Client={name:string,ws:WebSocket,id:string,count:number,players:Player[],heard:string[],balls:string[],hits:string[],raw:string}
-const say=(c:Client,m:object)=>c.ws.send(JSON.stringify(m))
-async function until(what:string,ok:()=>boolean){
- for(const end=Date.now()+8000;Date.now()<end;await pause(40))if(ok())return
- assert.fail('timed out: '+what)
-}
-async function join(port:number,name:string,code:string,compact=true){
- const origin='http://127.0.0.1:'+port
- const ws=new WebSocket(origin.replace('http','ws')+'/api/ws',{origin})
- const c:Client={name,ws,id:'',count:0,players:[],heard:[],balls:[],hits:[],raw:''}
- ws.on('message',data=>{
-  const m=JSON.parse(data.toString())
-  if(m.t==='join')c.id=m.id
-  if(m.t==='state'){c.raw=data.toString();c.count=m.count;c.players=m.players.map(unpackPlayer)}
-  if(m.t==='chats')c.heard.push(...m.events.map((e:{text:string})=>e.text))
-  if(m.t==='snow'){c.balls.push(...m.throws.map((b:{id:string})=>b.id));c.hits.push(...m.hits.map((b:{id:string})=>b.id))}
- })
- await once(ws,'open')
- say(c,{t:'hello',compact,code,profile:{name,body:1,hat:1,coat:1,face:1},position:{x:0,z:8,a:0,h:0,wave:false},follow:true})
- await until(name+' joins',()=>!!c.id)
- return c
-}
-test('rooms and the public village never see each other',{timeout:60000},async()=>{
- const rows=new Map<string,{players:unknown[],events:unknown[]}>()
- const db=http.createServer(async(req,res)=>{
-  let body='';for await(const part of req)body+=part
-  const {p_host,p_roster,p_events}=JSON.parse(body)
-  const others=[...rows].filter(([h])=>h!==p_host).map(([,v])=>v)
-  if(p_roster.length||p_events.length)rows.set(p_host,{players:p_roster,events:p_events});else rows.delete(p_host)
-  res.end(JSON.stringify({seats:200-others.reduce((n,v)=>n+v.players.length,0),others}))
- })
- await once(db.listen(0,'127.0.0.1'),'listening')
- const url='http://127.0.0.1:'+(db.address() as {port:number}).port
- const ports=[4191,4192],servers:ChildProcess[]=[],clients:Client[]=[]
- try{
-  for(const port of ports){
-   const s=spawn(process.execPath,['--import','tsx','server/dev.ts'],{env:{PATH:process.env.PATH,PORT:String(port),NY27_URL:url,NY27_PUBLISHABLE:'x',NY27_SECRET:'x'},stdio:['ignore','pipe','inherit']})
-   servers.push(s);await once(s.stdout!,'data')
-  }
-  const [one,two]=ports
-  const add=async(...a:Parameters<typeof join>)=>{const c=await join(...a);clients.push(c);return c}
+test('rooms and the public village never see each other',{timeout:60000},()=>village([4191,4192],async(add,clients)=>{
   const groups=[
-   [await add(one,'공개하나','PARTY222'),await add(one,'공개둘','OTHER222'),await add(two,'공개셋','PARTY222',false)],
-   [await add(one,'방가하나','AAAAAAAA22'),await add(one,'방가둘','AAAAAAAA22',false),await add(two,'방가셋','AAAAAAAA22')],
+   [await add(4191,'공개하나','PARTY222'),await add(4191,'공개둘','OTHER222'),await add(4192,'공개셋','PARTY222',false)],
+   [await add(4191,'방가하나','AAAAAAAA22'),await add(4191,'방가둘','AAAAAAAA22',false),await add(4192,'방가셋','AAAAAAAA22')],
    // Shares its first 8 characters with nothing special, only the room differs.
-   [await add(one,'방나하나','AAAAAAAA23'),await add(two,'방나둘','AAAAAAAA23')],
+   [await add(4191,'방나하나','AAAAAAAA23'),await add(4192,'방나둘','AAAAAAAA23')],
    // The first 8 characters of a room code are an ordinary public party.
-   [await add(two,'잘린코드','AAAAAAAA')]
+   [await add(4192,'잘린코드','AAAAAAAA')]
   ]
   groups[0].push(...groups.pop()!)
   const names=(c:Client)=>c.players.map(p=>p.name).sort().join()
@@ -85,7 +40,4 @@ test('rooms and the public village never see each other',{timeout:60000},async()
    assert.ok(names(c)===g.filter(o=>o!==c).map(o=>o.name).sort().join())
    if(g!==groups[2])assert.equal(c.hits.length,0)
   }
- }finally{
-  clients.forEach(c=>c.ws.terminate());servers.forEach(s=>s.kill());db.close()
- }
-})
+}))

@@ -38,7 +38,7 @@ function Result({id,score,unit,goals,boast,again,net,announce}:Common&{id:GameId
   {medal<3&&<p className="next">{medals[medal]}까지 {goals[medal]-score}{unit}</p>}
   <button className="cta" autoFocus onClick={again}><RotateCcw/> 다시 하기</button>
   <button className="plain" disabled={told||!score} onClick={()=>{
-    if(net.current?.talk(boast,false))tell(true);else announce('연결이 돌아오면 다시 보내 주세요.')
+    if(net.current?.talk(boast,''))tell(true);else announce('연결이 돌아오면 다시 보내 주세요.')
   }}><Megaphone/> {told?'근처에 자랑했어요':'근처 대화에 자랑하기'}</button>
  </div>
 }
