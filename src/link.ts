@@ -1,5 +1,7 @@
 import type {Throw,Hit} from './games/rules'
 import type {Note} from './notes'
+import type {GameId} from './games/spots'
+import {validKey,type Rankings} from './games/ranking'
 import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 import {partyLabel,tones,type Party} from './parties'
@@ -7,6 +9,17 @@ export type Callbacks={
  status:(s:Connection,count:number)=>void
  chat:(m:Message)=>void
  notice:(m:string)=>void
+}
+// Keeps one visitor on one line of the ranking. It is never shown to anyone.
+let spare=''
+function rankKey(){
+ const make=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+ try{
+   const old=localStorage.getItem('village27.rank')
+   if(validKey(old))return old
+   const key=spare||=make()
+   localStorage.setItem('village27.rank',key);return key
+ }catch{return spare||=make()}
 }
 export class VillageLink{
  players:Player[]=[]
@@ -28,6 +41,13 @@ export class VillageLink{
  onNotes?:()=>void
  onNoted?:(ok:boolean,text:string)=>void
  private notesVersion=''
+ // The village ranking, null until the server first answers.
+ ranks:Rankings|null=null
+ ranksFailed=false
+ onRanks?:()=>void
+ private ranksVersion=''
+ // Scores that the server has not confirmed yet. They survive a reconnect.
+ private scores=new Map<GameId,number>()
  onSnow?:(throws:Throw[],hits:Hit[])=>void
  private offset=Date.now()-performance.now()
  private best=Infinity
@@ -81,7 +101,7 @@ export class VillageLink{
    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws')
    this.socket=ws;this.lastPacket=performance.now()
    ws.onopen=()=>{
-     this.send({t:'hello',compact:true,code:this.parties[0].code,codes:this.parties.map(p=>p.code),profile:this.profile,position:this.position,follow:this.follow})
+     this.send({t:'hello',compact:true,code:this.parties[0].code,codes:this.parties.map(p=>p.code),profile:this.profile,key:rankKey(),position:this.position,follow:this.follow})
      this.ping()
    }
    ws.onmessage=e=>{
@@ -96,6 +116,7 @@ export class VillageLink{
        if(!this.syncAge)this.offset=m.now-performance.now()
        this.status('live',1);this.ping()
        this.edit(this.profile)
+       for(const [game,score] of this.scores)this.send({t:'score',game,score})
      }
      if(m.t==='parties')this.slots=m.codes
      if(m.t==='queue'){this.joined=false;this.status('waiting',m.index)}
@@ -125,6 +146,12 @@ export class VillageLink{
        if(m.list){this.notes=m.list;this.notesVersion=m.v}
        this.onNotes?.()
      }
+     if(m.t==='ranks'){
+       this.ranksFailed=!!m.failed
+       if(m.games){this.ranks=m.games;this.ranksVersion=m.v}
+       this.onRanks?.()
+     }
+     if(m.t==='scored'&&this.scores.get(m.game)===m.score)this.scores.delete(m.game)
      if(m.t==='noted')this.onNoted?.(m.ok,m.text)
      if(m.t==='slow')this.status('slow')
      if(m.t==='notice')this.notify.notice(m.text)
@@ -155,6 +182,12 @@ export class VillageLink{
  }
  askNotes(){return this.joined&&this.send({t:'notes',v:this.notesVersion})}
  leaveNote(text:string,color:number){return this.joined&&this.send({t:'note',text,color})}
+ askRanks(){return this.joined&&this.send({t:'ranks',v:this.ranksVersion})}
+ leaveScore(game:GameId,score:number){
+   if(score<=0)return
+   this.scores.set(game,score)
+   if(this.joined)this.send({t:'score',game,score})
+ }
  toss(n:number,a:number){return this.joined&&this.send({t:'toss',n,a})}
  hit(id:string){return this.joined&&this.send({t:'hit',id})}
  edit(profile:Profile){

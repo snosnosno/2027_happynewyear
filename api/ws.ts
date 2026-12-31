@@ -3,6 +3,8 @@ import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
 import type {Hit,Throw} from '../src/games/rules.js'
 import {cleanText,hasLink,hideAfter,notesShown,validPaper,type Note} from '../src/notes.js'
+import {gameIds,ranksKept,ranksShown,validGame,validKey,validScore,type Rankings} from '../src/games/ranking.js'
+import type {GameId} from '../src/games/spots.js'
 import {isRoom,packPlayer,readAction,validCode,validParties,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 // `room` is empty in the public village. Nothing may cross between two rooms.
@@ -12,7 +14,7 @@ type Chat=Message & {team:string,room:string,x:number,z:number}
 type Snow={id:string,at:number,room:string}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
 // `codes` maps each party's hash to its code and never leaves this process.
-type Peer={ws:WebSocket,ip:string,noted:number,asked:number,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+type Peer={ws:WebSocket,ip:string,noted:number,asked:number,ranked:number,rankId:string,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:(Chat|Snow)[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -36,10 +38,10 @@ let loop:ReturnType<typeof setInterval>|undefined
 let lastSync=0,busy=false,lastSuccess=Date.now()
 const url=process.env.NY27_URL
 const local=!url && !process.env.VERCEL
-async function db(path:string,data?:unknown,method='POST'){
+async function db(path:string,data?:unknown,method='POST',prefer=method==='PATCH'?'return=representation':''){
   if(!url)throw Error('Missing database')
   const r=await fetch(url+'/rest/v1/'+path,{
-    method,headers:{'content-type':'application/json',apikey:process.env.NY27_PUBLISHABLE!,'x-village-key':process.env.NY27_SECRET!,...(method==='PATCH'?{prefer:'return=representation'}:{})},
+    method,headers:{'content-type':'application/json',apikey:process.env.NY27_PUBLISHABLE!,'x-village-key':process.env.NY27_SECRET!,...(prefer?{prefer}:{})},
     body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(3300)
   })
   if(!r.ok)throw Error('DB '+r.status)
@@ -193,6 +195,56 @@ async function flagNote(p:Peer,note:Note){
     send(p.ws,{t:'notice',text:'신고 전송에 실패했어요. 다시 시도해 주세요.'})
   }
 }
+// The ranking keeps one line per visitor and game: their best score. Each
+// instance holds a short-lived copy of the leaders, like the guest book.
+type Line={player:string,name:string,score:number}
+const leaders=Object.fromEntries(gameIds.map(id=>[id,[]])) as unknown as Record<GameId,Line[]>
+let ranksAt=0,ranking:Promise<void>|undefined
+async function readRanks(){
+  if(local||Date.now()-ranksAt<6000)return
+  await (ranking??=Promise.all(gameIds.map(async id=>{
+    const r=await db('ny27_scores?select=player,name,score&hidden=is.false&game=eq.'+id+'&order=score.desc,scored_at.asc&limit='+ranksKept,undefined,'GET')
+    return [id,await r.json() as Line[]] as const
+  })).then(all=>{for(const [id,list] of all)leaders[id]=list;ranksAt=Date.now()}).finally(()=>{ranking=undefined}))
+}
+async function sendRanks(p:Peer,v:unknown){
+  try{await readRanks()}catch(err){
+    console.error('village ranks',err instanceof Error?err.message:'failed')
+    if(!ranksAt)return send(p.ws,{t:'ranks',failed:true})
+  }
+  const games=Object.fromEntries(gameIds.map(id=>{
+    const list=leaders[id],at=p.rankId?list.findIndex(l=>l.player===p.rankId):-1
+    return [id,{top:list.slice(0,ranksShown).map(l=>[l.name,l.score]),me:at<0?null:[at+1,list[at].score]}]
+  })) as Rankings
+  const version=createHash('sha256').update(JSON.stringify(games)).digest('hex').slice(0,16)
+  send(p.ws,v===version?{t:'ranks'}:{t:'ranks',v:version,games})
+}
+const scored=new Map<string,number[]>()
+function mayScore(ip:string,now:number){
+  if(scored.size>2000)for(const [k,v] of scored)if(now-v.at(-1)!>600000)scored.delete(k)
+  const recent=(scored.get(ip)??[]).filter(t=>now-t<600000)
+  if(recent.length>=300)return false
+  scored.set(ip,[...recent,now]);return true
+}
+async function addScore(p:Peer,game:GameId,score:number){
+  const line:Line={player:p.rankId,name:p.who.name,score}
+  try{
+    if(local){
+      const old=leaders[game].find(l=>l.player===line.player)
+      if(!old||old.score<score)leaders[game]=[...leaders[game].filter(l=>l!==old),line].sort((a,b)=>b.score-a.score)
+    }else{
+      // Add the visitor's line if it is missing, then raise it only for a better score.
+      await db('ny27_scores?on_conflict=game,player',{game,...line},'POST','resolution=ignore-duplicates')
+      await db('ny27_scores?game=eq.'+game+'&player=eq.'+line.player+'&score=lt.'+score,{name:line.name,score,scored_at:new Date().toISOString()},'PATCH')
+      // Wait for a read that began before this score, then read again.
+      await ranking?.catch(()=>{});ranksAt=Math.min(ranksAt,1)
+    }
+    send(p.ws,{t:'scored',game,score});await sendRanks(p,'')
+  }catch(err){
+    // The visitor's browser keeps the score and sends it again after a reconnect.
+    console.error('village score',err instanceof Error?err.message:'failed')
+  }
+}
 async function sync(){
   if(busy)return
   busy=true
@@ -332,7 +384,7 @@ wss.on('connection',(ws:WebSocket,req:http.IncomingMessage)=>{
    const multi=m.codes!==undefined,codes=hashed(multi?m.codes:[m.code])
    const parties=joined(codes)
    const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),...parties,room:!multi&&isRoom(m.code)?parties.team:'',follow:m.follow===true}
-   p={ws,ip,noted:0,asked:0,who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   p={ws,ip,noted:0,asked:0,ranked:0,rankId:validKey(m.key)?createHash('sha256').update('rank:'+m.key).digest('hex').slice(0,32):'',who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now
@@ -372,6 +424,8 @@ wss.on('connection',(ws:WebSocket,req:http.IncomingMessage)=>{
     lastSync=0
   }
   if(m.t==='notes'&&now-p.asked>=400){p.asked=now;void sendNotes(p,m.v)}
+  if(m.t==='ranks'&&now-p.ranked>=400){p.ranked=now;void sendRanks(p,m.v)}
+  if(m.t==='score'&&p.rankId&&validGame(m.game)&&validScore(m.game,m.score)&&mayScore(ip,now))void addScore(p,m.game,m.score)
   if(m.t==='note'&&typeof m.text==='string'&&validPaper(m.color)){
     const text=cleanText(m.text),no=(text:string)=>send(ws,{t:'noted',ok:false,text})
     if(!text)return no('메모를 적어 주세요.')

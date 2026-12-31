@@ -68,6 +68,16 @@
 .game-result strong{font:600 72px/1 Fredoka;color:var(--crimson)}
 .game-result strong small{font:400 25px Jua;margin-left:5px;color:var(--ink)}
 .game .plain svg{width:21px;height:21px}
+.ranking{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px;font:400 18px Jua}
+.ranking li{display:flex;align-items:center;gap:11px;padding:6px 14px 6px 7px;border-radius:14px;background:#efe8da}
+.ranking b{flex:none;min-width:30px;height:30px;padding:0 5px;border-radius:15px;display:grid;place-items:center;font:600 16px Fredoka;background:#fffaef}
+.ranking li:nth-child(1) b{background:#ffc83d}.ranking li:nth-child(2) b{background:#cfd6e4}.ranking li:nth-child(3) b{background:#dc9a63}
+.ranking bdi{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ranking span{color:#af2635;white-space:nowrap}
+.ranking .mine{box-shadow:inset 0 0 0 3px var(--crimson)}
+.ranking-empty{text-align:center;padding:28px 0}
+.placed{font-weight:400;color:var(--crimson)}
+.paper .told{font-size:13px;text-align:center;margin:2px 0 0}
 @media(pointer:coarse){.plaza .game-start kbd,.plaza .toss kbd,.plaza .mold kbd{display:none}}
 @media(pointer:coarse),(max-width:880px){.game-start{bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 226px);left:auto;right:4vw;transform:none;font-size:18px}.game-start:active{transform:scale(.96)}.toss{right:5vw}}
 @media(max-height:540px) and (orientation:landscape){.stage{margin-top:6px;max-height:62dvh;width:auto;max-width:100%;margin-inline:auto}.stage.tall{height:66dvh;margin-top:6px}.clock-face svg{margin-bottom:4px}.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}
