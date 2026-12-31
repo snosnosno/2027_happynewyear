@@ -194,9 +194,11 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       const words=Array.from(bubble.msg)
       const first=words.slice(0,20).join('')
       const more=words.length>20?words.slice(20,40).join('')+(words.length>40?'…':''):''
-      const max=Math.min(w-48,239)
-      label(first,x,labelY-(more?60:31),max,cream,ink,15)
-      if(more)label(more,x,labelY-31,max,cream,ink,15)
+      const max=Math.min(w-48,bubble.party?265:239),fill=bubble.party?'#ffd273':cream,size=bubble.party?17:15
+      const top=labelY-(more?62:32)
+      label(first,x,top,max,fill,ink,size)
+      if(more)label(more,x,labelY-32,max,fill,ink,size)
+      if(bubble.party)label('모임',x,top-27,60,'#d73140',cream,12)
     }
   }
   // Draw directly on the map, using the same shell timings as the WebGL show.

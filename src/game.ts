@@ -237,7 +237,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     const tag=m.tag
     const msg=net.bubbles.get(id)
     const active=msg&&msg.end>performance.now()
-    if(!flags.labels||!p.name||dist>17||(!active&&dist>10&&!friend)){tag.hidden=true;return}
+    const ours=!!active&&msg.party
+    // A party message shows as far as the speaker is drawn.
+    if(!flags.labels||!p.name||(dist>17&&!ours)||(!active&&dist>10&&!friend)){tag.hidden=true;return}
     marker.copy(m.avatar.root.position);marker.y+=act===3?1.15:act===2?1.86:2.04
     marker.project(camera)
     if(marker.z>=1||marker.z<0||Math.abs(marker.x)>1.02){tag.hidden=true;return}
@@ -248,6 +250,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     if(m.name.textContent!==name)m.name.textContent=name
     const text=active?msg.msg:''
     if(m.message.textContent!==text)m.message.textContent=text
+    tag.classList.toggle('ours',ours)
  }
  let last=performance.now(),begin=last
  function render(stamp:number){

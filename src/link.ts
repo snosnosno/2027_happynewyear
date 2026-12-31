@@ -19,7 +19,7 @@ export class VillageLink{
  state:Connection='joining'
  count=0
  blocked=new Set<string>()
- bubbles=new Map<string,{msg:string,end:number}>()
+ bubbles=new Map<string,{msg:string,end:number,party:boolean}>()
  syncAge=0
  onSnow?:(throws:Throw[],hits:Hit[])=>void
  private offset=Date.now()-performance.now()
@@ -91,7 +91,7 @@ export class VillageLink{
      if(m.t==='chats'||m.t==='chat')for(const msg of (m.events||[m.event]) as Message[]){
        if(this.blocked.has(msg.from))continue
        this.notify.chat(msg)
-       this.bubbles.set(msg.from,{msg:msg.text,end:performance.now()+5500})
+       this.bubbles.set(msg.from,{msg:msg.text,end:performance.now()+(msg.party?8000:5500),party:msg.party})
      }
      if(m.t==='clock'){
        const now=performance.now(),rtt=now-m.at
