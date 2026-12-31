@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState,type CSSProperties,type PointerEvent,type ReactNode} from 'react'
+import {useCallback,useEffect,useRef,useState,useSyncExternalStore,type CSSProperties,type PointerEvent,type ReactNode} from 'react'
 import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
 import Wardrobe from './Wardrobe'
 import Credit from './Credit'
@@ -10,7 +10,7 @@ import Minigames from './games/Minigames'
 import {spots} from './games/spots'
 import {pin,wide,tall} from './mapView'
 import {arrivals} from './copy'
-import {play,setMood,type Choice} from './fx'
+import {onSounding,play,setMood,sounding,type Choice} from './fx'
 import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
 type Props={invited:boolean;profile:Profile;code:string;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
@@ -24,7 +24,7 @@ function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,chil
 }
 const statusLabel:Record<Connection,string>={joining:'접속 중',waiting:'입장 대기 중',offline:'다시 연결 중',slow:'연결 지연',live:''}
 export default function Plaza({profile,store,sound:choice,change,toggleAll,code,exit,invited}:Props){
- const {music,effects:sound}=choice,audible=music||sound
+ const {music,effects:sound}=choice,audible=useSyncExternalStore(onSounding,sounding)&&(music||sound)
  const toggle=()=>change({music,effects:!sound})
  const host=useRef<HTMLDivElement>(null),engine=useRef<Game|null>(null),net=useRef<VillageLink|null>(null)
  const [light,setLight]=useState(false)

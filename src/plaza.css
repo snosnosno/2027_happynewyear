@@ -188,3 +188,5 @@
 .party-fold small{display:none;margin-top:5px}.party-fold.fresh small{display:block}
 }
 @media(max-height:540px) and (orientation:landscape){.party-fold{bottom:172px;padding:7px 12px;max-width:40vw}}
+/* On a narrow screen the game button needs the row beside the walking stick. */
+@media(max-width:720px) and (orientation:portrait){.plaza:has(.game-start) .party-fold{bottom:calc(env(safe-area-inset-bottom) + 322px)}}
