@@ -196,7 +196,6 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
     input.current?.focus()
  }
  const heard=msgs.filter(m=>!net.current?.blocked.has(m.from)),rows=heard.filter(m=>m.party===party)
- const lastParty=heard.filter(m=>m.party).at(-1),lastNear=heard.filter(m=>!m.party).at(-1)
  const unread=heard.filter(m=>m.party&&m.at>read&&m.from!==net.current?.id).length
  const talk=(ours:boolean)=>{inParty(ours);openChat(true)}
  const share=async()=>{
@@ -218,13 +217,9 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
-    <button className={'party-fold'+(unread?' fresh':'')} onClick={()=>talk(true)}>
-     <span><Users/> 모임 대화 <b>{friends.length+1}명</b>{unread>0&&<em aria-label={'새 메시지 '+unread+'개'}>{unread}</em>}</span>
-     <small>{lastParty?<bdi>{lastParty.name}　{lastParty.text}</bdi>:friends.length?'우리끼리만 보이는 대화예요':'친구를 불러 우리끼리 이야기해요'}</small>
-    </button>
-    <button className="chat-fold" aria-label="근처 대화" onClick={()=>talk(false)}>
-     <span><MessageCircle/> 근처 대화 <ChevronRight/></span>
-     <small>{lastNear?<bdi>{lastNear.name}　{lastNear.text}</bdi>:'새해 인사 남기기'}<kbd>Enter</kbd></small>
+    <button className="chat-fold" aria-label={(party?'모임 대화':'근처 대화')+(unread?', 새 모임 메시지 '+unread+'개':'')} onClick={()=>talk(party||unread>0)}>
+     <span><MessageCircle/> {party?'모임 대화':'근처 대화'} {unread>0&&<em>{unread}</em>}<ChevronRight/></span>
+     <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:party?'친구에게 인사 남기기':'새해 인사 남기기'}<kbd>Enter</kbd></small>
     </button>
     <div className="touchstick" onPointerDown={stick} onPointerMove={stick} onLostPointerCapture={reset} onPointerCancel={reset} onPointerUp={reset}><i/></div>
     <nav className="tools" aria-label="광장 도구">
@@ -244,7 +239,7 @@ export default function Plaza({profile,store,sound:choice,change,toggleAll,code,
     <div className="messages" ref={log} aria-live="polite">
      <p>{party?'같은 링크로 들어온 친구에게만 보여요. 멀리 있어도 이야기할 수 있어요.':'15m 안에 있는 이웃에게 들려요. 반갑게 인사해 보세요!'}</p>
      {party&&!friends.length&&<button className="subpill call" onClick={share}><Copy/>초대 링크 복사하고 친구 부르기</button>}
-     {rows.map(m=><div className="msg" key={m.id}>
+     {rows.map(m=><div className={'msg'+(m.party?' kin':'')} key={m.id}>
       <bdi className={net.current?.id===m.from?'mine':''}>{m.name}</bdi><span>{m.text}</span>
       {m.from!==net.current?.id&&<button aria-label="대화 관리" onClick={()=>select(selected===m.id?'':m.id)}><Ellipsis size={18}/></button>}
       {selected===m.id&&<div className="mod"><button onClick={()=>{net.current?.mute(m.from,true);select('');announce('이웃을 차단했어요.')}}>차단</button><button onClick={()=>{net.current?.send({t:'report',id:m.id});select('')}}>신고</button></div>}
