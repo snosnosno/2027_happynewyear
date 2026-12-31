@@ -28,6 +28,47 @@ function track(u:number,...steps:[number,number][]){
  return lerp(x,y,k*k*(3-2*k))
 }
 
+const beats=2.3 // per second
+const smooth=(k:number)=>k*k*(3-2*k)
+type Step=Required<Pick<Pose,'at'|'turn'|'chest'|'head'|'left'|'right'|'legs'>>
+// Each step lasts four beats. side swings between -1 and 1 and hop rises once a beat.
+const steps:((b:number)=>Step)[]=[
+ // Running man: high knees with pumping arms.
+ b=>{
+   const side=sin(b*PI),hop=abs(side)
+   return {at:[side*.12,.13*hop,0],turn:[.06,side*.35,-side*.1],chest:[.12,-side*.35,side*.1],head:[-.12+.16*hop,side*.25,side*.12],
+     left:[-1.3*side-.3,0,-.25],right:[1.3*side-.3,0,.25],legs:[[-1.25*max(0,side)+.55*max(0,-side),0,-.08],[-1.25*max(0,-side)+.55*max(0,side),0,.08]]}
+ },
+ // Disco: lunge from side to side, one arm pointing at the sky.
+ b=>{
+   const s=sin(b*PI),side=Math.sign(s)*Math.sqrt(abs(s)),up=max(0,side),down=max(0,-side)
+   return {at:[side*.26,.05*abs(cos(b*PI)),0],turn:[0,side*.3,side*.17],chest:[0,side*.3,side*.14],head:[-.16,side*.35,side*.12],
+     left:[-.5,0,-.35-2*down],right:[-.5,0,.35+2*up],legs:[[-.15,0,-.15-.5*up],[-.15,0,.15+.5*down]]}
+ },
+ // Star jumps: both arms thrown up, feet apart at the top.
+ b=>{
+   const hop=abs(sin(b*PI)),sway=sin(b*PI/2)
+   return {at:[0,.42*hop-.05*(1-hop),0],turn:[0,sway*.5,sway*.08],chest:[.2*(1-hop)-.1*hop,0,0],head:[.18-.4*hop,0,sway*.16],
+     left:[-.4,0,-.2-2.1*hop],right:[-.4,0,.2+2.1*hop],legs:[[0,0,-.62*hop],[0,0,.62*hop]]}
+ },
+ // Two spins on one foot with the arms out, then a jump to finish.
+ b=>{
+   const k=b%4,leap=k>3?sin((k-3)*PI):0,out=1-leap
+   return {at:[0,.07*abs(sin(b*PI))*out+.5*leap,0],turn:[0,0,.1*out],chest:[-.1*leap,0,0],head:[-.3*leap,0,-.12*out],
+     left:[-.2,0,-1.25-.7*leap],right:[-.2,0,1.25+.7*leap],legs:[[-.05-.7*leap,0,-.1],[-.95*out-.7*leap,0,.1]]}
+ }
+]
+const mix=(a:Point,b:Point,k:number)=>a.map((v,i)=>lerp(v,b[i],k)) as Point
+function dance(b:number):Pose{
+ const i=Math.floor(b/4),k=smooth(Math.min(1,b%4/.5))
+ const to=steps[i%4](b),from=i?steps[(i-1)%4](b):to
+ const p:Step={at:mix(from.at,to.at,k),turn:mix(from.turn,to.turn,k),chest:mix(from.chest,to.chest,k),head:mix(from.head,to.head,k),
+   left:mix(from.left,to.left,k),right:mix(from.right,to.right,k),legs:[mix(from.legs[0],to.legs[0],k),mix(from.legs[1],to.legs[1],k)]}
+ // Added after mixing and kept within half a turn, so nothing ever unwinds.
+ if(i%4===3){const spin=4*PI*smooth(Math.min(1,b%4/3));p.turn[1]+=Math.atan2(sin(spin),cos(spin))}
+ return p
+}
+
 // t is the scene clock, u the seconds since this action began.
 function pose(act:number,t:number,u:number):Pose|undefined{
  if(act===throwing){
@@ -53,12 +94,7 @@ function pose(act:number,t:number,u:number):Pose|undefined{
    return {at:[0,.37,.82],turn:[-PI/2,0,0],chest:[.012*breath,0,0],head:[.05,0,.05],
      left:[0,0,-.55],right:[0,0,.55],legs:[[0,0,-.14],[0,0,.14]],closed:true}
  }
- if(act===4){
-   const beat=t*7.2,side=sin(beat/2),bounce=abs(cos(beat/2))
-   return {at:[side*.1,.09*bounce,0],turn:[0,.42*sin(beat/4),side*.09],chest:[0,side*.22,-side*.13],head:[.05*bounce,0,side*.15],
-     left:[-.35,0,-1.25-.75*side],right:[-.35,0,1.25-.75*side],
-     legs:[[-.75*max(0,side),0,-.1],[-.75*max(0,-side),0,.1]]}
- }
+ if(act===4)return dance(u*beats)
  if(act===5)return {chest:[.13+.015*sin(t*1.4),0,0],head:[.24+.02*sin(t*1.4),0,0],...arms(1.75,1.12),reach:1,closed:true}
  if(act===6){
    const open=.5+.5*sin(t*15)
