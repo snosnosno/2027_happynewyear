@@ -35,6 +35,7 @@ function App(){
  const [left,setLeft]=useState(midnight-Date.now())
  const after=left<=0
  useEffect(()=>{const i=setInterval(()=>setLeft(midnight-Date.now()),1000);return ()=>clearInterval(i)},[])
+ useEffect(()=>{if(after)document.title='새해 복 많이 받으세요! · 열두시 마을'},[after])
  const [mode,setMode]=useState<'start'|'wardrobe'|'village'>('start')
  const [sound,choose]=useState(savedSound),wanted=sound.music||sound.effects,audible=useSyncExternalStore(onSounding,sounding)&&wanted
  const latest=useRef(sound);latest.current=sound
