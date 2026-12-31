@@ -36,7 +36,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const action=performer(me),listen=createEars(me,play)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.1,reach=0,turn=0,steerAt=0,backFor=0,heading=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.1,reach=0,turn=0,steerAt=0,backFor=0,heading=0,hop=0,vy=0,leap=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
  // Walking towards the viewer: 'swing' keeps the course while the camera comes round, then 'ahead' treats the held-back stick as forward.
@@ -118,15 +118,18 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      return m?[{id:p.id,x:m.avatar.root.position.x,z:m.avatar.root.position.z}]:[]
    })
  }
- function jump(){if(!flags.paused&&hop<=0)vy=5.2}
+ // A press just before landing still counts, so running jumps can be chained.
+ function jump(){if(!flags.paused)leap=performance.now()+180}
  function act(id:number){action.start(id);changeAt=performance.now()+350}
+ // Space belongs to a focused button only while standing still.
+ const running=()=>['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].some(k=>pressed.has(k))
  const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6']
  function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
  window.addEventListener('blur',stop,{signal})
  window.addEventListener('keydown',e=>{
    if(flags.paused||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||!keys.includes(e.code))return
    const target=e.target as HTMLElement
-   if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
+   if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&!running()&&target?.closest?.('button')))return
    e.preventDefault();pressed.add(e.code)
    if(e.code==='Space'&&!e.repeat)jump()
    if(!e.repeat&&actionKey(e.code))act(actionKey(e.code))
@@ -196,6 +199,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      me.a=shortest(me.a+shortest(Math.atan2(mx,mz)-me.a)*(1-Math.exp(-17*dt)))
      changeAt=stamp+550
    }
+   if(leap>stamp&&!hop&&!vy){vy=5.2;leap=0}
    if(vy!==0||hop){hop=Math.max(0,hop+vy*dt-7*dt*dt);vy=hop?vy-14*dt:0;changeAt=stamp+500}
    const before=me.act
    me.h=hop;action.update(stamp,walking||hop>0)
@@ -305,7 +309,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       if(!m)continue
       const root=m.avatar.root
       const mov=distance(root.position,p)
+      const rise=T.MathUtils.lerp(root.position.y,p.h,1-Math.exp(-20*dt))
       root.position.lerp(marker.set(p.x,p.h,p.z),mov>6?1:1-Math.exp(-10*dt))
+      root.position.y=rise
       root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
       m.avatar.update(t+i,mov>.08,p.act)
       m.shadow.position.set(root.position.x,.047,root.position.z)
