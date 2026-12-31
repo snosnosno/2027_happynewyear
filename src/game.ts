@@ -11,7 +11,7 @@ import { actionKey,performer } from './actions'
 type Puppet=ReturnType<typeof createAvatar>
 type Model={avatar:Puppet;key:string;tag:HTMLDivElement;name:HTMLElement;message:HTMLElement;shadow:T.Mesh;near:boolean}
 export type Game=ReturnType<typeof startGame>
-type Settings={paused:boolean,reduced:boolean,labels:boolean,free:boolean,low:boolean}
+type Settings={paused:boolean,reduced:boolean,labels:boolean,free:boolean,low:boolean,chase:boolean}
 const clamp=T.MathUtils.clamp
 const mix=T.MathUtils.lerp
 const ease=(t:number)=>T.MathUtils.smoothstep(t,0,1)
@@ -32,7 +32,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const action=performer(me)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
- let yaw=0,pitch=.1,reach=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let yaw=0,pitch=.1,reach=0,turn=0,steerAt=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
  let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
  let walkTo:{x:number;z:number}|null=null
  let take:((blob:Blob|null)=>void)|null=null
@@ -150,6 +150,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(!pointer||e.pointerId!==pointer.id||flags.paused)return
    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
    pointer.dx+=Math.abs(dx);pointer.dy+=Math.abs(dy)
+   if(pointer.dx+pointer.dy>=7)steerAt=performance.now()+2500
    yaw-=dx*.006;pitch=clamp(pitch-dy*.004,-.17,.96)
    pointer.x=e.clientX;pointer.y=e.clientY
  },{signal})
@@ -191,6 +192,17 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    if(me.act!==before)changeAt=stamp+350
    if(stamp-sendTime>(stamp<changeAt?90:2200)){net.move();sendTime=stamp}
    return walking
+ }
+ // Ease the camera round behind the walker. A hand on the view always wins for a moment.
+ function chase(dt:number,stamp:number,walk:boolean,show:number){
+   let want=0
+   if(flags.chase&&walk&&!pointer&&touches.size===0&&stamp>=steerAt&&show<.01){
+     const off=shortest(me.a+Math.PI-yaw)
+     // Steering is camera-relative, so ease off towards the viewer or walking back would spin the view.
+     want=walkTo?clamp(off*1.5,-1.7,1.7):Math.sin(off)*.9
+   }
+   turn=mix(turn,want,1-Math.exp(-(pointer?30:5)*dt))
+   yaw+=turn*dt
  }
  const hit=new T.Vector3(),back=new T.Vector3(),target=new T.Vector3()
  function aim(show:number,dt:number){
@@ -253,7 +265,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     const walk=move(dt,stamp)
     const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-23)/6))
-    aim(show,dt);budget=2;castPlaced.clear()
+    chase(dt,stamp,walk,show);aim(show,dt);budget=2;castPlaced.clear()
     const self=model('me',net.profile,me.x,me.z,true)!
     self.avatar.root.position.set(me.x,me.h,me.z)
     self.avatar.root.rotation.y=me.a
@@ -309,7 +321,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
       if(village.blocked(x,z))return false
       action.stop();me.x=x;me.z=z;me.a=Math.PI
-      yaw=0;pitch=.1;zoom=1;reach=0;net.move()
+      yaw=0;pitch=.1;zoom=1;reach=turn=0;net.move()
       return true
    },
    dispose(){
