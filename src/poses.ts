@@ -1,4 +1,4 @@
-import { Mesh, MeshLambertMaterial, SphereGeometry, type Bone, type Group } from 'three'
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry, SphereGeometry, Vector2, type Bone } from 'three'
 import { struck, throwing } from './model'
 import { releaseAt } from './games/rules'
 import type { Point } from './avatarModel'
@@ -29,6 +29,8 @@ function track(u:number,...steps:[number,number][]){
 }
 
 const beats=2.3 // per second
+// Whole turns end where they began, so nothing unwinds in the next blend.
+const wrap=(a:number)=>Math.atan2(sin(a),cos(a))
 const smooth=(k:number)=>k*k*(3-2*k)
 type Step=Required<Pick<Pose,'at'|'turn'|'chest'|'head'|'left'|'right'|'legs'>>
 // Each step lasts four beats. side swings between -1 and 1 and hop rises once a beat.
@@ -69,21 +71,52 @@ function dance(b:number):Pose{
  return p
 }
 
-// t is the scene clock, u the seconds since this action began.
-function pose(act:number,t:number,u:number):Pose|undefined{
+// Several ways to take a snowball. Each lasts 1.5 seconds and ends at rest.
+const hurt:((u:number)=>Pose)[]=[
+ // Whirl: two turns in the air, then a dizzy stagger.
+ u=>{
+   const up=track(u,[0,0],[.18,1],[.42,0]),fling=track(u,[0,0],[.1,1],[.55,.85],[.8,.3],[1.5,0])
+   const dizzy=track(u,[.4,0],[.6,1],[1.1,.7],[1.5,0]),w=u*9
+   return {at:[.14*sin(w)*dizzy,.5*up,-.2*track(u,[0,0],[.3,1],[1.5,0])],turn:[-.12*fling,wrap(4*PI*track(u,[0,0],[.75,1])),.2*sin(w)*dizzy],
+     chest:[-.2*fling+.12*cos(w)*dizzy,0,.16*sin(w+1)*dizzy],head:[.22*cos(w)*dizzy,0,.34*sin(w+.8)*dizzy],
+     left:[-.3*fling,0,-1.5*fling-.3*sin(w)*dizzy],right:[-.3*fling,0,1.5*fling-.3*sin(w)*dizzy],
+     legs:[[-.5*up,0,-.35*fling],[.5*up,0,.35*fling]],closed:u<1.15}
+ },
+ // Flop: knocked flat on the back with the feet kicking, then a bounce upright.
+ u=>{
+   const down=track(u,[0,0],[.3,1],[1.02,1],[1.26,0]),up=track(u,[0,0],[.14,1],[.3,0])+.3*track(u,[.3,0],[.38,1],[.47,0])+.75*track(u,[1.02,0],[1.18,1],[1.36,0])
+   const kick=track(u,[.3,0],[.42,1],[.9,1],[1.05,0]),w=u*24
+   return {at:[0,.37*down+.4*up,.5*down],turn:[-PI/2*down,0,0],head:[.12*down,.2*sin(u*15)*kick,0],
+     left:[-.5*kick,0,-1.7*down+.25*sin(w)*kick],right:[-.5*kick,0,1.7*down+.25*sin(w)*kick],
+     legs:[[(-.85+.5*sin(w))*kick,0,-.15*down],[(-.85-.5*sin(w))*kick,0,.15*down]],closed:u<.95}
+ },
+ // Freeze: stiff with cold, a fast shiver, then a big shake to throw the snow off.
+ u=>{
+   const jolt=track(u,[0,0],[.08,1],[.22,.55],[.9,.55],[1.05,0]),cold=track(u,[.12,0],[.25,1],[.85,1],[.95,0])
+   const shake=track(u,[.85,0],[.98,1],[1.25,1],[1.45,0]),hop=track(u,[.9,0],[1.02,1],[1.16,0]),s=sin(u*60)*cold,w=sin(u*30)*shake
+   return {at:[.035*s,.16*track(u,[0,0],[.08,1],[.2,0])+.24*hop,-.18*jolt],turn:[-.24*jolt,.3*w,.05*s],
+     chest:[-.1*jolt+.16*cold,.35*w,0],head:[-.3*jolt+.2*cold,-.7*w,.05*s],
+     left:[-1.25*cold,0,.75*cold-.9*jolt*(1-cold)-1.3*shake],right:[-1.25*cold,0,-.75*cold+.9*jolt*(1-cold)+1.3*shake],
+     legs:[[0,0,.07*cold-.2*shake],[0,0,-.07*cold+.2*shake]],closed:u<.9}
+ }
+]
+export const hurtStyles=hurt.length
+
+// t is the scene clock, u the seconds since this action began, style the way to be struck.
+export function pose(act:number,t:number,u:number,style=0):Pose|undefined{
  if(act===throwing){
-   // Bend and scoop, wind up overhead, let go at releaseAt, follow through.
-   const bend=track(u,[0,0],[.2,1],[.3,1],[.44,-.22],[.56,.42],[.95,0])
-   const twist=track(u,[.26,0],[.42,-.5],[.56,.42],[.95,0])
-   return {at:[0,-.1*max(0,bend),0],chest:[.95*bend,twist,0],head:[-.4*max(0,bend),-twist*.6,0],
-     right:[track(u,[0,0],[.2,-.75],[.3,-.75],[.43,-2.7],[.55,-.95],[.95,0]),0,track(u,[0,.1],[.3,.1],[.43,1],[.56,.3],[.95,0])],
-     left:[track(u,[0,0],[.2,.3],[.43,-1.2],[.56,.5],[.95,0]),0,-.15]}
+   // Dig in, swing the arm through a full circle, leap to let go at releaseAt, then spin with the follow-through.
+   const bend=track(u,[0,0],[.14,1],[.24,1],[.4,-.35],[.54,.55],[.95,0])
+   const twist=track(u,[.2,0],[.4,-.7],[.54,.6],[.95,0])
+   const leap=track(u,[.34,0],[.5,1],[.68,0]),kick=track(u,[.24,0],[.4,1],[.54,-.55],[.8,0])
+   const swing=track(u,[0,0],[.14,-.8],[.24,-.8],[.38,1.9],[.54,5.2],[.8,2*PI],[.95,2*PI])
+   return {at:[0,.34*leap-.14*max(0,bend),.12*leap],turn:[0,wrap(track(u,[.5,0],[.88,2*PI],[.95,2*PI])),0],
+     chest:[.95*bend,twist,0],head:[-.45*max(0,bend),-twist*.6,0],
+     right:[wrap(swing),0,track(u,[0,.1],[.24,.1],[.38,.5],[.54,.2],[.95,0])],
+     left:[track(u,[0,0],[.14,.5],[.4,-1.7],[.54,.9],[.95,0]),0,track(u,[0,-.15],[.4,-.5],[.6,-1.1],[.95,0])],
+     legs:[[-1.5*max(0,kick)+.7*max(0,-kick),0,0],[.35*max(0,kick)-.5*max(0,-kick),0,0]]}
  }
- if(act===struck){
-   const jolt=track(u,[0,0],[.09,1],[.3,.75],[.8,0]),shiver=sin(u*42)*.09*jolt
-   return {at:[shiver*.4,.05*jolt,-.16*jolt],turn:[-.2*jolt,0,shiver],chest:[-.26*jolt,0,shiver],head:[-.3*jolt,.25*jolt,shiver],
-     left:[-.7*jolt,0,-1.15*jolt],right:[-.7*jolt,0,1.15*jolt],closed:u<.62}
- }
+ if(act===struck)return hurt[style](u)
  if(act===2){
    const sway=sin(t*1.5)
    return {at:[0,-.19,0],chest:[-.05,0,sway*.025],head:[.02,sway*.16,0],
@@ -103,13 +136,36 @@ function pose(act:number,t:number,u:number):Pose|undefined{
 }
 
 // Distant neighbours are one rigid mesh, so only the whole figure can move.
-function rigid(act:number,t:number,u:number):Pose|undefined{
- const p=pose(act,t,u)
+function rigid(act:number,t:number,u:number,style:number):Pose|undefined{
+ const p=pose(act,t,u,style)
  if(!p)return
- if(act===throwing)return {turn:[.4*p.chest![0],p.chest![1],0]}
+ if(act===throwing)return {at:p.at,turn:[.4*p.chest![0],p.chest![1]+p.turn![1],0]}
  if(act===5)return {turn:[.15,0,0]}
  if(act===6)return {at:[0,.05*abs(sin(t*7.5)),0],turn:[0,0,.03*sin(t*7.5)]}
  return {at:p.at,turn:p.turn}
+}
+
+const starGeo=new ShapeGeometry(new Shape(Array.from({length:10},(_,i)=>new Vector2(sin(i*PI/5),cos(i*PI/5)).multiplyScalar(i%2?.05:.115))))
+const starMat=new MeshBasicMaterial({color:0xffd34d,side:DoubleSide})
+// Snow stuck to the face, then stars circling the head. Made the first time this visitor is struck.
+function createDaze(head:Bone){
+ const mask=new Group(),ring=new Group()
+ for(const [x,y,s] of [[0,.36,1.5],[.17,.27,.95],[-.18,.3,1.05],[.09,.52,.9],[-.1,.17,.8]]){
+   const m=new Mesh(snowGeo,snowMat);m.position.set(x,y,.36);m.scale.set(s,s,s*.62);mask.add(m)
+ }
+ for(let i=0;i<5;i++)ring.add(new Mesh(starGeo,starMat))
+ ring.position.y=.98
+ head.add(mask,ring)
+ return {update(u:number){
+   // Scale never reaches zero, which would leave a matrix that cannot be inverted.
+   const stuck=track(u,[0,1],[.75,1],[1.05,0]),dizzy=track(u,[.25,0],[.4,1],[1.2,1],[1.45,0])
+   mask.visible=u>=0&&stuck>.01;ring.visible=u>=0&&dizzy>.01
+   if(mask.visible)mask.scale.set(stuck,stuck,1)
+   if(ring.visible){
+     ring.scale.setScalar(dizzy)
+     ring.children.forEach((s,i)=>{const a=u*7+i*PI*.4;s.position.set(.5*sin(a),.06*sin(a*2),.5*cos(a));s.rotation.set(0,a,u*5)})
+   }
+ }}
 }
 
 /** Lays an action over the walking and idle animation and eases between them. */
@@ -118,7 +174,7 @@ export function poser(body:Group,bones:Bone[],simple:boolean){
  const shoulders=simple?[]:[bones[4].position.clone(),bones[5].position.clone()]
  const snowball=simple?undefined:new Mesh(snowGeo,snowMat)
  if(snowball){snowball.position.set(.06,-.36,.05);snowball.visible=false;bones[5].add(snowball)}
- let previous=0,since=-Infinity
+ let previous=0,since=-Infinity,style=0,daze:ReturnType<typeof createDaze>|undefined
  let from:number[]=[],now:number[]=[]
  const read=()=>{
    const out=[...body.position.toArray(),body.rotation.x,body.rotation.y,body.rotation.z]
@@ -143,8 +199,15 @@ export function poser(body:Group,bones:Bone[],simple:boolean){
    },
    apply(act:number,t:number){
      const stamp=performance.now(),u=act===previous?(stamp-since)/1000:0
-     const p=simple?rigid(act,t,u):pose(act,t,u)
-     if(snowball)snowball.visible=act===throwing&&u>.2&&u<releaseAt
+     if(act===struck&&act!==previous)style=Math.floor(Math.random()*hurtStyles)
+     const p=simple?rigid(act,t,u,style):pose(act,t,u,style)
+     if(snowball){
+       // The snow grows as it is packed.
+       snowball.visible=act===throwing&&u>.12&&u<releaseAt
+       if(snowball.visible)snowball.scale.setScalar(.5+1.1*Math.min(1,(u-.12)/.2))
+     }
+     if(!simple&&act===struck)daze??=createDaze(bones[2])
+     daze?.update(act===struck?u:-1)
      if(p){
        body.position.set(...(p.at??[0,0,0]));body.rotation.set(...(p.turn??[0,0,0]))
        if(!simple){

@@ -19,6 +19,19 @@ const bleat=(m:Mixer,t:number,v:number,hz:number,long:number)=>{
  shake.frequency.value=vary(8.5);depth.gain.value=hz*.05
  shake.connect(depth).connect(osc.frequency);shake.start(t);shake.stop(t+long+.1)
 }
+/** Shakes the pitch of a sounding tone by depth Hz. */
+const wobble=(m:Mixer,osc:OscillatorNode,t:number,long:number,rate:number,depth:number)=>{
+ const lfo=m.ctx.createOscillator(),amount=m.ctx.createGain()
+ lfo.frequency.value=rate;amount.gain.value=depth;lfo.connect(amount).connect(osc.frequency);lfo.start(t);lfo.stop(t+long+.03)
+}
+// A startled "wah": the voice leaps up and tumbles down while the mouth opens and shuts.
+const yelp=(m:Mixer,t:number,v:number,hz:number)=>{
+ const mouth=m.ctx.createBiquadFilter()
+ mouth.type='bandpass';mouth.Q.value=1.8;mouth.connect(m.output)
+ mouth.frequency.setValueAtTime(600,t);mouth.frequency.linearRampToValueAtTime(1500,t+.09);mouth.frequency.linearRampToValueAtTime(520,t+.36)
+ const osc=tone(m,hold(m,t,.26*v,.36,.02,.16,mouth),t,.4,hz,hz,'sawtooth')
+ osc.frequency.linearRampToValueAtTime(hz*1.75,t+.08);osc.frequency.exponentialRampToValueAtTime(hz*.6,t+.37)
+}
 const table={
  step:(m,t,v)=>crunch(m,t,v),
  skate:(m,t,v)=>puff(m,t,.19*v,.19,'bandpass',vary(3600),vary(5200),2.2,.05),
@@ -30,8 +43,25 @@ const table={
  dance:(m,t,v)=>[72,76,79,84,79,84].forEach((n,i)=>ping(m,t+i*.115,n,.075*v,.3)),
  pray:(m,t,v)=>{for(const [r,p,d] of [[1,.11,2.6],[2.02,.045,1.6],[2.98,.02,1]])tone(m,envelope(m,t,p*v,d),t,d,523*r)},
  clap:(m,t,v)=>{for(let i=0;i<9;i++)clap(m,t+.08+i*.32+Math.random()*.02,v*(i===8?.7:1))},
- scoop:(m,t,v)=>{crunch(m,t,v*1.1);crunch(m,t+.11,v*.9);puff(m,t+.05,.07*v,.2,'bandpass',1200,2600,1)},
- throw:(m,t,v)=>puff(m,t,.4*v,.28,'bandpass',620,2500,1.3,.06),
+ // Snow squeaks as it is packed, then the arm whirls round faster and faster.
+ scoop:(m,t,v)=>{
+   crunch(m,t,v*1.2)
+   for(const [d,hz] of [[.07,620],[.14,760],[.2,930]]){crunch(m,t+d,v*.6);tone(m,envelope(m,t+d,.075*v,.06),t+d,.06,vary(hz,.06),hz*1.5,'triangle')}
+   for(const [d,p] of [[.25,.16],[.34,.22],[.42,.28]])puff(m,t+d,p*v,.1,'bandpass',500+d*1500,900+d*3400,1.6,.03)
+ },
+ // A pop out of the hand and a slide whistle that falls away with the ball.
+ throw:(m,t,v)=>{
+   puff(m,t,.42*v,.28,'bandpass',620,2800,1.3,.03)
+   tone(m,envelope(m,t,.34*v,.09,m.output,.003),t,.09,vary(260),900)
+   const hz=vary(1500,.1);wobble(m,tone(m,envelope(m,t+.05,.17*v,.62,m.output,.05),t+.05,.62,hz,hz*.36),t+.05,.62,11,hz*.03)
+ },
+ // A smack in the face, a yelp, a spring, then little birds round the head.
+ bonk:(m,t,v)=>{
+   thud(m,t,.42*v,260,58,.2);clap(m,t,v*.9);puff(m,t,.36*v,.24,'lowpass',4200,420);puff(m,t+.05,.1*v,.4,'highpass',3000)
+   yelp(m,t+.05,v,vary(430,.22))
+   const hz=vary(170,.12);wobble(m,tone(m,envelope(m,t+.12,.2*v,.62),t+.12,.62,hz,hz*2.1,'triangle'),t+.12,.62,17,hz*.34)
+   for(let i=0;i<6;i++){const at=t+.55+i*.13+(i>2?.1:0),up=vary(2350,.1);tone(m,envelope(m,at,.05*v,.08),at,.08,up,up*1.4)}
+ },
  splat:(m,t,v)=>{thud(m,t,.2*v,210,78,.11);puff(m,t,.23*v,.17,'lowpass',3600,520);puff(m,t+.05,.07*v,.28,'highpass',3300)},
  warp:(m,t,v)=>{puff(m,t,.1*v,.6,'bandpass',480,3800,1.2,.2);[72,79,84,91].forEach((n,i)=>ping(m,t+.1+i*.07,n,.05*v,.5))},
  tap:(m,t,v)=>{tone(m,envelope(m,t,.13*v,.07,m.output,.002),t,.07,920,690,'triangle')},
