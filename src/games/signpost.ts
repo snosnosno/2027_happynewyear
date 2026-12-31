@@ -5,7 +5,7 @@ const length=2.5,height=.46,step=.56,top=4.02
 const W=1000,H=200,half=length/2,tip=.3
 /** A wooden signpost. Both sides of every arm can be read. */
 export function createSignpost(scene:T.Scene){
- const group=new T.Group();group.position.set(guide.x,0,guide.z);scene.add(group)
+ const group=new T.Group();group.position.set(guide.x,0,guide.z);group.rotation.y=guide.a;scene.add(group)
  const used:{dispose():void}[]=[],pose=new T.Object3D()
  const solid=(list:T.BufferGeometry[],color:number)=>{
    const geo=mergeGeometries(list),mat=new T.MeshLambertMaterial({color});list.forEach(g=>g.dispose())
@@ -18,7 +18,7 @@ export function createSignpost(scene:T.Scene){
  arms.forEach((arm,i)=>{
    const way=Math.sign(arm.dx)
    // The planks are thicker than the post, so it never crosses the words.
-   // Turn the arm towards its street, but never so far that arrivals cannot read it.
+   // Turn the arm towards its street, but never so far that its reader cannot read it.
    pose.position.set(0,top-i*step,0);pose.rotation.y=-way*T.MathUtils.clamp(Math.atan2(arm.dz,Math.abs(arm.dx)),-.42,.42);pose.updateMatrix()
    const outline=(grow:number)=>{
      const a=half+grow,b=height/2+grow,s=new T.Shape()
@@ -62,11 +62,12 @@ export function createSignpost(scene:T.Scene){
  void document.fonts.load('116px Jua','게임').then(()=>{if(alive)draw()}).catch(()=>{})
  draw()
  return {
-   // Step aside when the post would stand between the camera and its walker.
-   update(camera:T.Camera,me:{x:number;z:number}){
+   // Step aside when the post would stand between the camera and its walker. The midnight
+   // show pulls the camera back beside it, so then it keeps well out of the picture.
+   update(camera:T.Camera,me:{x:number;z:number},show:number){
      const cx=camera.position.x-guide.x,cz=camera.position.z-guide.z,dx=me.x-guide.x-cx,dz=me.z-guide.z-cz
      const u=T.MathUtils.clamp(-(cx*dx+cz*dz)/(dx*dx+dz*dz||1),0,1)
-     group.visible=Math.hypot(cx+dx*u,cz+dz*u)>(u<1?1.5:.4)
+     group.visible=Math.hypot(cx+dx*u,cz+dz*u)>(u<1?show>0?4:1.5:.4)
    },
    dispose(){alive=false;scene.remove(group);used.forEach(o=>o.dispose())}
  }

@@ -365,7 +365,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced,flags.low?.6:quality);tickSound(sec);listen(net.players)
-    book.update(camera);ranks.update(camera);post.update(camera,me);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
+    book.update(camera);ranks.update(camera);post.update(camera,me,show);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){const done=take;take=null;picture(done)}
  }
