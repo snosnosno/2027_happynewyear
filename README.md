@@ -4,6 +4,8 @@
 
 한국 시각 2027년 1월 1일 0시에 함께 새해를 맞는 하루 행사입니다. 자정 10초 전부터 카운트다운이 시작됩니다. 불꽃은 웹소켓으로 맞춘 시각에 따라 각 기기에서 그리며 공개 미리보기는 없습니다. 붉은 양은 자정부터 마을을 돌아다닙니다.
 
+자정 공연은 30초입니다. 분수 불꽃과 HAPPY NEW YEAR, 붉은 2027과 양 모양 불꽃, 금빛 피날레가 이어집니다. 그 뒤에도 1분까지 불꽃이 계속되고, 이후에는 8초마다 한 발씩 올라갑니다. 순서와 위치는 src/festivalTiming.ts, 모양은 src/festival.ts에서 바꿉니다.
+
 ## 참여
 
 - 로그인 없이 2~10자의 이름을 정합니다. 한글과 이모지를 쓸 수 있고 이름은 중복 가능합니다. 캐릭터와 이름은 이 브라우저에 저장합니다.
@@ -23,7 +25,7 @@ Node.js 24 이상에서 `npm ci` 후 터미널 두 개로 `npm run server`, `npm
 
 - `npm run build`는 타입 검사와 Vite 빌드를 실행합니다.
 - `node scripts/smoke.mjs`로 로컬 5173 포트에서 두 사용자의 이동, 행동, 모임 대화를 확인합니다.
-- `npx tsx --test scripts/*.test.ts`로 미니게임 규칙과 소리 규칙, 비공개 방 분리를 시험합니다.
+- `npx tsx --test scripts/*.test.ts`로 불꽃 순서, 미니게임 규칙과 소리 규칙, 비공개 방 분리를 시험합니다.
 - `npx tsx scripts/load.ts 60`으로 격리된 루프백 서버에서 200개 연결을 60초 시험합니다. 외부 서비스, 실제 휴대폰 성능 및 인터넷 지연을 포함하지 않습니다.
 
 - 지도 그림은 실제 마을을 위에서 그린 것입니다. src/village.ts의 배치를 바꾸면 `npm run dev` 중에 /scripts/map.html과 /scripts/map.html?view=tall을 열어 public/map.webp와 public/map-tall.webp를 다시 저장합니다. 핀 위치는 src/mapView.ts가 좌표에서 계산합니다.

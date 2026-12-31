@@ -2,7 +2,7 @@ import type { Game } from './game'
 import type { VillageLink } from './link'
 import { play, tickSound } from './fx'
 import { createEars } from './sound/ears'
-import { eachShell, life, random } from './festivalTiming'
+import { eachShell, numerals, random } from './festivalTiming'
 import { actions, catalogs, distance, midnight, places, spawn, type Player } from './model'
 import { pin, unpin, wide } from './mapView'
 import { actionKey, performer } from './actions'
@@ -209,23 +209,28 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     sky.addColorStop(1,'#0f1c4900')
     ctx.fillStyle=sky
     ctx.fillRect(0,0,w,h)
-    if(!flags.reduced)eachShell(sec,({id,peak})=>{
-      const t=sec-peak
+    if(!flags.reduced)eachShell(sec,({id,peak,last,kind})=>{
+      const t=sec-peak,grand=kind==='crown'
       if(t<0)return
       const rng=random(2201+id)
       const x=(id%2?.76:.24)*w+(rng()-.5)*w*.3,y=(.08+.31*rng())*h
-      const r=unit*(.1+.12*rng())*(1-Math.exp(-t*3.2))
-      ctx.strokeStyle=['#ffc16b','#9af3ff','#ff91ad','#fff4b1'][id%4]
-      ctx.globalAlpha=(1-t/life)**1.4
+      const r=unit*(.1+.12*rng())*(grand?1.6:1)*(1-Math.exp(-t*3.2))
+      ctx.strokeStyle=kind==='sheep'||kind==='heart'?'#ff5f86':grand||kind==='palm'?'#ffc552':['#ffc16b','#9af3ff','#ff91ad','#c79bff','#8dffb0'][id%5]
+      ctx.globalAlpha=Math.max(0,1-t/(last-peak))**1.4
       ctx.lineWidth=Math.max(1,unit*.003)
       ctx.beginPath()
       for(let i=0;i<48;i++){
         const a=tau*i/48,d=r*(.6+.4*rng())
-        const dx=d*Math.cos(a),dy=d*Math.sin(a),fall=unit*.036*t*t
+        let dx=d*Math.cos(a),dy=d*Math.sin(a)
+        if(kind==='heart'){dx=r*Math.sin(a)**3;dy=-r*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/16}
+        // A tilted hoop round a small ball.
+        if(kind==='ring'){const q=i%2?1.2:.5;dx=r*q*Math.cos(a);dy=r*q*Math.sin(a)*(i%2?.36:1)}
+        const fall=unit*.036*t*t
         ctx.moveTo(x+dx*.88,y+dy*.88+fall)
         ctx.lineTo(x+dx,y+dy+fall)
       }
       ctx.stroke()
+      if(kind==='sheep')sheep(ctx,x,y+unit*.036*t*t,r*1.5)
     })
     ctx.globalAlpha=1
     ctx.textAlign='center'
@@ -235,8 +240,13 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     ctx.shadowColor='#b0470e'
     ctx.shadowBlur=12
     ctx.fillStyle='#fff1ac'
-    ctx.fillText('HAPPY',w*.5,h*.25,w*.91)
-    ctx.fillText('NEW YEAR',w*.5,h*.25+size,w*.91)
+    if(sec>numerals.enter+1&&sec<numerals.leave+1){
+      ctx.font='650 '+size*1.7+'px Fredoka, sans-serif'
+      ctx.fillText('2027',w*.5,h*.25+size*.5,w*.91)
+    }else{
+      ctx.fillText('HAPPY',w*.5,h*.25,w*.91)
+      ctx.fillText('NEW YEAR',w*.5,h*.25+size,w*.91)
+    }
     ctx.restore()
   }
   function paint(stamp:number,now:number,photo=false){

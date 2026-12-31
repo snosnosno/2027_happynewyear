@@ -1,5 +1,5 @@
-import { eachShell, random } from './festivalTiming'
-import { buildMixer, envelope, type Mixer } from './sound/mixer'
+import { eachShell, fuse, random, type Shell } from './festivalTiming'
+import { buildMixer, envelope, tone, type Mixer } from './sound/mixer'
 import { createMusic } from './sound/music'
 import { effects, startWind, type Effect } from './sound/effects'
 import { placeMoods, type Mood } from './sound/mood'
@@ -138,21 +138,37 @@ function hiss(m: Mixer, at: number, duration: number, volume: number, hz: number
   source.start(at, .29 * (hz % 13) / 13, duration)
 }
 
-function burst(m: Mixer, id: number) {
+// A fountain leaves the ground with a rush of air instead of a boom.
+function lift(m: Mixer, id: number) {
+  const t = m.ctx.currentTime + .01
+  tone(m, envelope(m, t, .16, .2), t, .2, 120, 52)
+  hiss(m, t, .9, .13, 2600 + id % 5 * 190)
+}
+
+// A thin whistle on the way up, for a few rockets only.
+function whistle(m: Mixer, id: number) {
+  const t = m.ctx.currentTime + .01
+  tone(m, envelope(m, t, .022, fuse * .95, m.output, .25), t, fuse * .9, 900 + id % 7 * 60, 2300 + id % 5 * 130)
+}
+
+function burst(m: Mixer, { id, kind }: Shell) {
+  const grand = kind === 'crown'
   const rng = random(id + 77)
   const t = m.ctx.currentTime + .07 + rng() * .12
-  const strength = .68 + rng() * .32
+  const strength = (.68 + rng() * .32) * (grand ? 1.3 : 1)
   const body = m.ctx.createOscillator()
-  body.frequency.setValueAtTime(148 + 37 * rng(), t)
-  body.frequency.exponentialRampToValueAtTime(45, t + .21)
-  body.connect(envelope(m, t, .29 * strength, .63))
+  body.frequency.setValueAtTime((148 + 37 * rng()) * (grand ? .72 : 1), t)
+  body.frequency.exponentialRampToValueAtTime(grand ? 33 : 45, t + (grand ? .34 : .21))
+  body.connect(envelope(m, t, .29 * strength, grand ? 1.1 : .63))
   body.start(t)
-  body.stop(t + .65)
+  body.stop(t + (grand ? 1.12 : .65))
   hiss(m, t, .67, .32 * strength, 4200 + rng() * 1050)
   hiss(m, t + .06, 1.67, .28 * strength, 520)
-  for (let i = 0; i < 6; i++) {
-    const wait = .13 + rng() * .62
-    hiss(m, t + wait, .054 + rng() * .11, .038 * (1 - wait), 4100 + rng() * 1020)
+  // Crackling embers. Glitter and crowns pop for longer, along with the picture.
+  const crackle = kind === 'glitter' || grand
+  for (let i = 0; i < (crackle ? 15 : 6); i++) {
+    const wait = crackle ? .4 + rng() * (grand ? 2 : 1.2) : .13 + rng() * .62
+    hiss(m, t + wait, .03 + rng() * (crackle ? .05 : .11), crackle ? .055 * (1 - wait / 3) : .038 * (1 - wait), (crackle ? 5200 : 4100) + rng() * 1020)
   }
 }
 
@@ -184,7 +200,13 @@ export function tickSound(secondsFromMidnight: number) {
   const start = prev === undefined || t < prev || t - prev > .65 ? t - .04 : prev
   const tick = Math.floor(t)
   if (tick >= -10 && tick <= 0 && tick > start) peal(m, tick === 0)
+  // Shells that open together share their sound, so a volley stays clear on a small speaker.
+  let booms = 0, lifts = 0
   if (t >= 0) eachShell(t, shot => {
-    if (shot.peak > start && shot.peak <= t) burst(m, shot.id)
+    const rise = shot.peak - fuse
+    if (shot.kind !== 'fan' && shot.id % 6 === 1 && rise > start && rise <= t) whistle(m, shot.id)
+    if (shot.peak <= start || shot.peak > t) return
+    if (shot.kind === 'fan') { if (!lifts++) lift(m, shot.id) }
+    else if (booms++ < 2) burst(m, shot)
   })
 }
