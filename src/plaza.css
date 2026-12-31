@@ -81,6 +81,7 @@
 .map-area{position:relative;background:#1d2b44 url(/map.webp) center/100% 100%}
 .map-area>*{position:absolute;left:var(--x);top:var(--y)}
 .map-area button{transform:translate(-50%,calc(-100% - 11px));text-align:left;padding:.62em .9em;font-size:clamp(12px,1.2vw,19px)}
+.map-area .memo{transform:translate(-50%,2px);padding:.5em .85em;background:#713847}
 .map-area .here{background:var(--crimson)}
 .map-area small{display:block;margin-top:.3em;font:500 .76em/1 'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#ffe3a6}
 .map-modal .dot{display:inline-block;width:15px;height:15px;border-radius:50%;background:var(--gold);border:3px solid #fff;box-shadow:0 1px 5px #0b1539}

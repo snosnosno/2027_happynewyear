@@ -2,6 +2,7 @@ import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
 import type {Hit,Throw} from '../src/games/rules.js'
+import {cleanText,hasLink,hideAfter,notesShown,validPaper,type Note} from '../src/notes.js'
 import {isRoom,packPlayer,readAction,validCode,validParties,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 // `room` is empty in the public village. Nothing may cross between two rooms.
@@ -11,7 +12,7 @@ type Chat=Message & {team:string,room:string,x:number,z:number}
 type Snow={id:string,at:number,room:string}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
 // `codes` maps each party's hash to its code and never leaves this process.
-type Peer={ws:WebSocket,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+type Peer={ws:WebSocket,ip:string,noted:number,asked:number,compact:boolean,multi:boolean,codes:Map<string,string>,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:(Chat|Snow)[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -35,11 +36,11 @@ let loop:ReturnType<typeof setInterval>|undefined
 let lastSync=0,busy=false,lastSuccess=Date.now()
 const url=process.env.NY27_URL
 const local=!url && !process.env.VERCEL
-async function db(path:string,data:unknown){
+async function db(path:string,data?:unknown,method='POST'){
   if(!url)throw Error('Missing database')
   const r=await fetch(url+'/rest/v1/'+path,{
-    method:'POST',headers:{'content-type':'application/json',apikey:process.env.NY27_PUBLISHABLE!,'x-village-key':process.env.NY27_SECRET!},
-    body:JSON.stringify(data),signal:AbortSignal.timeout(3300)
+    method,headers:{'content-type':'application/json',apikey:process.env.NY27_PUBLISHABLE!,'x-village-key':process.env.NY27_SECRET!,...(method==='PATCH'?{prefer:'return=representation'}:{})},
+    body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(3300)
   })
   if(!r.ok)throw Error('DB '+r.status)
   return r
@@ -121,6 +122,76 @@ function deliverSnow(e:Snow){
 function shareSnow(e:Snow){
   // Skip the database when every player is on this instance.
   if(deliverSnow(e)&&other.length&&pending.length<150)pending.push(e)
+}
+// The guest book. Each instance keeps a short-lived copy, so a crowd at the
+// board costs one read every few seconds. Without a database it lives in memory.
+type Row={id:string,name:string,body:string,color:number,flags:number,created_at:string}
+let notes:Note[]=[],notesVersion='',notesAt=0,reading:Promise<void>|undefined
+const localFlags=new Map<string,number>()
+function setNotes(list:Note[]){
+  notes=list;notesAt=Date.now()
+  notesVersion=createHash('sha256').update(list.map(n=>n.id).join()).digest('hex').slice(0,16)
+}
+async function readNotes(){
+  if(local||Date.now()-notesAt<3500)return
+  await (reading??=db('ny27_notes?select=id,name,body,color,created_at&flags=lt.'+hideAfter+'&order=created_at.desc&limit='+notesShown,undefined,'GET')
+    .then(async r=>setNotes((await r.json() as Row[]).map(n=>({id:n.id,name:n.name,text:n.body,color:n.color,at:Date.parse(n.created_at)}))))
+    .finally(()=>{reading=undefined}))
+}
+async function sendNotes(p:Peer,v:unknown){
+  try{await readNotes()}catch(err){
+    console.error('village notes',err instanceof Error?err.message:'failed')
+    if(!notesAt)return send(p.ws,{t:'notes',failed:true})
+  }
+  send(p.ws,v===notesVersion&&notesVersion?{t:'notes'}:{t:'notes',v:notesVersion,list:notes})
+}
+// Counted by address in this process's memory only. Nothing about it is stored.
+const written=new Map<string,number[]>(),flagged=new Map<string,number>()
+function mayWrite(ip:string,now:number){
+  if(written.size>2000)for(const [k,v] of written)if(now-v.at(-1)!>600000)written.delete(k)
+  const recent=(written.get(ip)??[]).filter(t=>now-t<600000)
+  if(recent.length>=10)return false
+  written.set(ip,[...recent,now]);return true
+}
+async function addNote(p:Peer,text:string,color:number){
+  const note:Note={id:randomUUID(),name:p.who.name,text,color,at:Date.now()}
+  try{
+    if(!local)await db('ny27_notes',{id:note.id,name:note.name,body:text,color})
+    setNotes([note,...notes].slice(0,notesShown))
+    // Notes from other instances may be missing from this copy. Read again soon.
+    if(!local)notesAt=1
+    send(p.ws,{t:'noted',ok:true,text:'게시판에 메모를 붙였어요.'});send(p.ws,{t:'notes',v:notesVersion,list:notes})
+  }catch(err){
+    console.error('village note',err instanceof Error?err.message:'failed')
+    p.noted=0
+    send(p.ws,{t:'noted',ok:false,text:'메모를 붙이지 못했어요. 다시 시도해 주세요.'})
+  }
+}
+// A note leaves the board once visitors at three addresses have reported it.
+async function flagNote(p:Peer,note:Note){
+  const key=note.id+p.ip
+  if(flagged.has(key))return send(p.ws,{t:'notice',text:'이미 신고한 메모예요.'})
+  if(flagged.size>5000)flagged.clear()
+  flagged.set(key,1)
+  try{
+    let flags=0
+    if(local)localFlags.set(note.id,flags=(localFlags.get(note.id)??0)+1)
+    else{
+      await db('ny27_reports',{id:randomUUID(),message:{note:note.id,at:note.at,name:note.name,text:note.text,by:p.who.id}})
+      const at='ny27_notes?id=eq.'+note.id
+      for(let i=0;i<4&&!flags;i++){
+        const [row]=await (await db(at+'&select=flags',undefined,'GET')).json() as Row[]
+        if(!row)break
+        const [done]=await (await db(at+'&flags=eq.'+row.flags+'&select=flags',{flags:row.flags+1},'PATCH')).json() as Row[]
+        if(done)flags=done.flags
+      }
+    }
+    if(flags>=hideAfter)setNotes(notes.filter(n=>n.id!==note.id))
+    send(p.ws,{t:'notice',text:'메모 신고를 접수했어요.'})
+  }catch{
+    flagged.delete(key)
+    send(p.ws,{t:'notice',text:'신고 전송에 실패했어요. 다시 시도해 주세요.'})
+  }
 }
 async function sync(){
   if(busy)return
@@ -245,7 +316,8 @@ function frame(){
    if(p.outbox.length&&!flushTimer)flushTimer=setTimeout(flushChats,38)
  }
 }
-wss.on('connection',(ws:WebSocket)=>{
+wss.on('connection',(ws:WebSocket,req:http.IncomingMessage)=>{
+ const ip=String(req.headers['x-forwarded-for']??req.socket.remoteAddress??'').split(',')[0].trim()
  const created=Date.now()
  let p:Peer|undefined
  const timer=setTimeout(()=>{if(!p)ws.close(1008,'join')},9000)
@@ -260,7 +332,7 @@ wss.on('connection',(ws:WebSocket)=>{
    const multi=m.codes!==undefined,codes=hashed(multi?m.codes:[m.code])
    const parties=joined(codes)
    const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),...parties,room:!multi&&isRoom(m.code)?parties.team:'',follow:m.follow===true}
-   p={ws,who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   p={ws,ip,noted:0,asked:0,who,compact:m.compact===true,multi,codes,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now
@@ -286,10 +358,10 @@ wss.on('connection',(ws:WebSocket)=>{
     if(m.value&&p.blocked.size<200)p.blocked.add(m.id);else p.blocked.delete(m.id)
   }
   if(m.t==='say'&&typeof m.text==='string'){
-    const text=Array.from(m.text.trim().replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,' ')).slice(0,80).join('')
+    const text=cleanText(m.text)
     if(!text)return
     if(now-p.chat<1900)return send(ws,{t:'notice',text:'메시지는 2초에 한 번 보낼 수 있어요.'})
-    if(/https?:|www\.|discord\.gg|카톡방/iu.test(text))return send(ws,{t:'notice',text:'외부 링크는 보낼 수 없어요.'})
+    if(hasLink(text))return send(ws,{t:'notice',text:'외부 링크는 보낼 수 없어요.'})
     p.chat=now
     const {id,name,x,z,room}=p.who,party=m.party===true
     // A visitor with several parties names one. It must be one of their own.
@@ -298,6 +370,19 @@ wss.on('connection',(ws:WebSocket)=>{
     const event={id:randomUUID(),from:id,name,x,z,team,room,at:now,text,party}
     pending.push(event);deliver(event)
     lastSync=0
+  }
+  if(m.t==='notes'&&now-p.asked>=400){p.asked=now;void sendNotes(p,m.v)}
+  if(m.t==='note'&&typeof m.text==='string'&&validPaper(m.color)){
+    const text=cleanText(m.text),no=(text:string)=>send(ws,{t:'noted',ok:false,text})
+    if(!text)return no('메모를 적어 주세요.')
+    if(hasLink(text))return no('외부 링크는 붙일 수 없어요.')
+    if(now-p.noted<15000)return no('메모는 15초에 한 장씩 붙일 수 있어요.')
+    if(!mayWrite(ip,now))return no('메모를 많이 붙였어요. 10분 뒤에 다시 붙여 주세요.')
+    p.noted=now;void addNote(p,text,m.color)
+  }
+  if(m.t==='flag'&&now-p.report>=2000){
+    const note=notes.find(n=>n.id===m.id)
+    if(note){p.report=now;void flagNote(p,note)}
   }
   if(m.t==='toss'&&Number.isSafeInteger(m.n)&&m.n>0&&now-p.toss>=850){
     p.toss=now

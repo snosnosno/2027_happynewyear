@@ -4,6 +4,7 @@ import { play, tickSound } from './fx'
 import { createEars } from './sound/ears'
 import { eachShell, numerals, random } from './festivalTiming'
 import { actions, catalogs, distance, midnight, places, spawn, type Player } from './model'
+import { board } from './notes'
 import { pin, unpin, wide } from './mapView'
 import { actionKey, performer } from './actions'
 import './light.css'
@@ -86,10 +87,10 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   }
   function act(id:number){if(!flags.paused){action.start(id);movingUntil=performance.now()+350}}
   function stop(){keys.clear();stick.x=stick.z=0;target=null}
-  function warp(x=spawn.x,z=spawn.z){
+  function warp(x=spawn.x,z=spawn.z,a=Math.PI){
     if(!Number.isFinite(x+z))return false
     stop();action.stop()
-    me.x=bound(x);me.z=bound(z);me.a=Math.PI
+    me.x=bound(x);me.z=bound(z);me.a=a
     net.move()
     return true
   }
@@ -266,6 +267,8 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       }
       ctx.drawImage(map,left,top,mapW,mapH)
     }
+    const [bx,by]=xy(board)
+    label('📌 방명록',bx,by-12,120,'#713847',cream,13)
     if(target&&!photo){
       const [x,y]=xy(target)
       ctx.beginPath();ctx.arc(x,y,12,0,tau)

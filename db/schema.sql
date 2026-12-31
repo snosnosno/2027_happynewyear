@@ -12,11 +12,26 @@ create table public.ny27_reports (
   reported_at timestamptz not null default clock_timestamp(),
   message jsonb not null
 );
+-- The guest book in the square. A note with three or more flags is not shown.
+create table public.ny27_notes (
+  id uuid primary key,
+  created_at timestamptz not null default clock_timestamp(),
+  name text not null check (char_length(name) <= 512),
+  body text not null check (char_length(body) between 1 and 160),
+  color smallint not null check (color between 0 and 3),
+  flags int not null default 0
+);
+create index ny27_notes_newest on public.ny27_notes (created_at desc);
+alter table public.ny27_notes enable row level security;
 alter table public.ny27_hosts enable row level security;
 alter table public.ny27_reports enable row level security;
-revoke all on public.ny27_hosts, public.ny27_reports from public, anon, authenticated;
+revoke all on public.ny27_hosts, public.ny27_reports, public.ny27_notes from public, anon, authenticated;
 grant select,insert,update,delete on public.ny27_hosts to anon;
 grant insert on public.ny27_reports to anon;
+grant select, insert (id,name,body,color), update (flags) on public.ny27_notes to anon;
+create policy ny27_notes_backend on public.ny27_notes to anon using (
+ (select encode(sha256(convert_to((select current_setting('request.headers',true))::jsonb->>'x-village-key','utf8')),'hex')='__VILLAGE_KEY_HASH__')
+);
 create policy ny27_hosts_backend on public.ny27_hosts to anon using (
  (select encode(sha256(convert_to((select current_setting('request.headers',true))::jsonb->>'x-village-key','utf8')),'hex')='__VILLAGE_KEY_HASH__')
 );

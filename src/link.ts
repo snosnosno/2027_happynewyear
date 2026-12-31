@@ -1,4 +1,5 @@
 import type {Throw,Hit} from './games/rules'
+import type {Note} from './notes'
 import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 import {partyLabel,tones,type Party} from './parties'
@@ -21,6 +22,12 @@ export class VillageLink{
  blocked=new Set<string>()
  bubbles=new Map<string,{msg:string,end:number,party:boolean,tag:string,tone:string}>()
  syncAge=0
+ // Null until the server first answers. A new array each time the notes change.
+ notes:Note[]|null=null
+ notesFailed=false
+ onNotes?:()=>void
+ onNoted?:(ok:boolean,text:string)=>void
+ private notesVersion=''
  onSnow?:(throws:Throw[],hits:Hit[])=>void
  private offset=Date.now()-performance.now()
  private best=Infinity
@@ -113,6 +120,12 @@ export class VillageLink{
        this.status(m.slow?'slow':'live',m.count)
      }
      if(m.t==='snow')this.onSnow?.(m.throws,m.hits)
+     if(m.t==='notes'){
+       this.notesFailed=!!m.failed
+       if(m.list){this.notes=m.list;this.notesVersion=m.v}
+       this.onNotes?.()
+     }
+     if(m.t==='noted')this.onNoted?.(m.ok,m.text)
      if(m.t==='slow')this.status('slow')
      if(m.t==='notice')this.notify.notice(m.text)
    }
@@ -140,6 +153,8 @@ export class VillageLink{
    const codes=this.parties.map(p=>p.code)
    if(codes.join()!==this.slots.join())this.send({t:'parties',codes})
  }
+ askNotes(){return this.joined&&this.send({t:'notes',v:this.notesVersion})}
+ leaveNote(text:string,color:number){return this.joined&&this.send({t:'note',text,color})}
  toss(n:number,a:number){return this.joined&&this.send({t:'toss',n,a})}
  hit(id:string){return this.joined&&this.send({t:'hit',id})}
  edit(profile:Profile){
