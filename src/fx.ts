@@ -1,5 +1,5 @@
 import { eachShell, fuse, random, type Shell } from './festivalTiming'
-import { buildMixer, envelope, tone, type Mixer } from './sound/mixer'
+import { buildMixer, envelope, pitch, rush, tone, type Mixer } from './sound/mixer'
 import { createMusic } from './sound/music'
 import { effects, startWind, type Effect } from './sound/effects'
 import { placeMoods, type Mood } from './sound/mood'
@@ -173,6 +173,51 @@ function peal(m: Mixer, midnight: boolean) {
   }
 }
 
+// The last 30 seconds, one call for each number. Everything is short, so a visitor
+// who joins late or mutes halfway never hears a leftover.
+function countSound(m: Mixer, left: number) {
+  const t = m.ctx.currentTime + .005
+  const drum = (at: number, volume: number, from: number, to: number, long: number) =>
+    tone(m, envelope(m, at, volume, long), at, long, from, to)
+  if (left > 10) {
+    // A clock and a heartbeat that come closer.
+    const near = (30 - left) / 19
+    tone(m, envelope(m, t, .26 + .12 * near, .075, m.output, .002), t, .075, left % 2 ? 1500 : 1900, undefined, 'triangle')
+    drum(t, .42 + .16 * near, 165, 62, .26)
+    drum(t + .22, .26 + .12 * near, 140, 58, .22)
+    if (left <= 20) tone(m, envelope(m, t + .5, .14 + .08 * near, .05, m.output, .002), t + .5, .05, 2300, undefined, 'triangle')
+    if (left % 10 === 0) peal(m, false)
+    return
+  }
+  peal(m, false)
+  if (left > 5) {
+    drum(t, .62, 180, 52, .42)
+    drum(t + .5, .34, 150, 52, .26)
+    return
+  }
+  // Five to one: a big drum, a brass chord one step higher each time, and a rush into the next number.
+  const step = 5 - left
+  drum(t, .62 + .04 * step, 150, 36, .85)
+  rush(m, envelope(m, t, .3 + .03 * step, .5), t, .5, 'lowpass', 5200, 500)
+  const root = 48 + [0, 2, 4, 5, 7][step]
+  for (const [i, n] of [0, 7, 12, 16].entries())
+    tone(m, envelope(m, t, .075, .62, m.output, .012), t, .6, pitch(root + n), undefined, 'sawtooth', i * 6 - 9)
+  rush(m, envelope(m, t + .12, .08 + .035 * step, .87, m.output, .8), t + .12, .86, 'bandpass', 420, 2600 + 700 * step, 1.1)
+  const hits = 2 + step * 2
+  for (let i = 0; i < hits; i++) {
+    const at = t + .5 + i * .48 / hits
+    rush(m, envelope(m, at, .1 + .13 * i / hits, .07, m.output, .002), at, .07, 'highpass', 1500)
+  }
+}
+
+// Midnight lands with one deep hit and a long cymbal under the great bell.
+function strikeMidnight(m: Mixer) {
+  const t = m.ctx.currentTime + .005
+  tone(m, envelope(m, t, .8, 1.7), t, 1.7, 160, 30)
+  rush(m, envelope(m, t, .3, 2.6), t, 2.6, 'highpass', 3000, 5200)
+  peal(m, true)
+}
+
 function hiss(m: Mixer, at: number, duration: number, volume: number, hz: number) {
   const source = m.ctx.createBufferSource()
   source.buffer = m.noise
@@ -234,6 +279,7 @@ export function chime(good: boolean, streak = 0) {
   osc.stop(t + .24)
 }
 
+let struck = 1, struckAt = 0
 export function tickSound(secondsFromMidnight: number) {
   const m = mixer
   if (!m || !Number.isFinite(secondsFromMidnight)) return
@@ -245,7 +291,14 @@ export function tickSound(secondsFromMidnight: number) {
   // of missed fireworks. A backwards clock jump starts a fresh rehearsal.
   const start = prev === undefined || t < prev || t - prev > .65 ? t - .04 : prev
   const tick = Math.floor(t)
-  if (tick >= -10 && tick <= 0 && tick > start) peal(m, tick === 0)
+  // A small clock correction can cross the same second twice. Strike it once.
+  const again = tick === struck && performance.now() - struckAt < 600
+  if (tick >= -30 && tick <= 0 && tick > start && !again) {
+    struck = tick
+    struckAt = performance.now()
+    if (tick) countSound(m, -tick)
+    else strikeMidnight(m)
+  }
   // Shells that open together share their sound, so a volley stays clear on a small speaker.
   let booms = 0, lifts = 0
   if (t >= 0) eachShell(t, shot => {

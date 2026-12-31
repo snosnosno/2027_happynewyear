@@ -207,3 +207,29 @@
 .party-add{display:flex;gap:9px;margin:14px 0 4px}
 .party-add input{flex:1;min-width:0;border:2px solid #e1dbcf;border-radius:15px;padding:10px 14px;background:#fff;font-size:16px}
 .party-add button{padding:0 19px;border-radius:15px;background:var(--pine);color:#fff}
+
+/* The countdown. From 30 the seconds are large, from 5 each number slams into the middle of the screen. */
+.remaining.soon div{font-size:clamp(70px,9vw,150px);line-height:1;text-shadow:0 3px #ac423f;animation:tick .4s ease-out}
+.remaining.last div{font-size:min(24vw,25vh);line-height:1;animation:tick .45s ease-out}
+.remaining.final{top:44%;transform:translate(-50%,-50%);z-index:6;filter:none;background:none;padding:0}
+.remaining.final:before{content:"";position:absolute;z-index:-1;left:50%;top:55%;width:110vmin;height:110vmin;transform:translate(-50%,-50%);background:radial-gradient(#ffb43c70,#ffb43c22 40%,transparent 66%)}
+.remaining.final strong{display:block;text-shadow:0 2px 8px #071236}
+.remaining.final div{font-size:min(58vw,54vh);line-height:.95;margin:0;color:#fff3bd;text-shadow:0 .035em #d2452f,0 .07em #8e2732;animation:slam .55s cubic-bezier(.15,.85,.3,1) both}
+.remaining.final div:before,.remaining.final div:after{content:none}
+.remaining.calm div{animation:none!important}
+@keyframes tick{from{transform:scale(1.28)}}
+@keyframes slam{0%{transform:scale(2.2);opacity:.4}45%{transform:scale(.9);opacity:1}70%{transform:scale(1.05)}100%{transform:none}}
+.pulse{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
+.pulse:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 44%,transparent 32%,#ff8a2bb0 120%);opacity:0;animation:glow .95s ease-out;--peak:calc(.5 + var(--n)*.12)}
+.pulse i{position:absolute;left:50%;top:44%;width:60vmin;height:60vmin;margin:-30vmin;border-radius:50%;border:calc(5px + var(--n)*2px) solid #ffd978;opacity:0;animation:wave .9s cubic-bezier(.1,.7,.4,1)}
+.pulse i+i{border-color:#ff5b4a;animation-delay:.12s}
+.pulse.zero:before{background:#fff4d2;--peak:.85;animation:glow .7s cubic-bezier(.1,.7,.3,1)}
+.pulse.zero i{animation-duration:1.5s}
+@keyframes glow{0%{opacity:var(--peak)}100%{opacity:0}}
+@keyframes wave{0%{transform:scale(.25);opacity:.95}100%{transform:scale(calc(1.9 + var(--n)*.22));opacity:0}}
+.beat-0 .world canvas{animation:thump-a .5s ease-out}
+.beat-1 .world canvas{animation:thump-b .5s ease-out}
+@keyframes thump-a{0%{transform:scale(1.07) rotate(.5deg)}35%{transform:scale(1.03) translate(-5px,4px)}65%{transform:scale(1.012) translate(3px,-2px)}100%{transform:none}}
+@keyframes thump-b{0%{transform:scale(1.07) rotate(-.5deg)}35%{transform:scale(1.03) translate(5px,4px)}65%{transform:scale(1.012) translate(-3px,-2px)}100%{transform:none}}
+@media(max-width:720px){.remaining.soon div{font-size:21vw}.remaining.last div{font-size:32vw}.remaining.final div{font-size:min(82vw,46vh)}}
+@media(max-height:540px) and (orientation:landscape){.remaining.soon div{font-size:15vh}.remaining.last div{font-size:22vh}.remaining.final div{font-size:62vh}}
