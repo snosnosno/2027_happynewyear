@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type RefObject} from 'react'
-import {Medal,Megaphone,Play,RotateCcw,Snowflake,X} from 'lucide-react'
+import {ArrowLeft,Medal,Megaphone,Play,RotateCcw,Snowflake,Trophy,X} from 'lucide-react'
 import type {Game} from '../game'
 import type {VillageLink} from '../link'
 import {play as sound} from '../fx'
@@ -11,6 +11,7 @@ import Curling from './Curling'
 import Sled from './Sled'
 import Hop from './Hop'
 import {starsForFever} from './runs'
+import Ranking from './Ranking'
 import './games.css'
 const memory:Partial<Record<GameId,number>>={}
 // The second scoring has its own records: points from the first are not comparable.
@@ -26,7 +27,7 @@ function record(id:GameId,score:number){
  return score>old
 }
 type Common={net:RefObject<VillageLink|null>;announce:(s:string)=>void}
-function Result({id,score,unit,goals,boast,again,net,announce}:Common&{id:GameId;score:number;unit:string;goals:number[];boast:string;again:()=>void}){
+function Result({id,score,unit,goals,boast,again,rank,showRanks,net,announce}:Common&{id:GameId;score:number;unit:string;goals:number[];boast:string;again:()=>void;rank?:number;showRanks:()=>void}){
  const [fresh]=useState(()=>record(id,score))
  const [told,tell]=useState(false)
  const medal=earned(goals,score)
@@ -34,9 +35,10 @@ function Result({id,score,unit,goals,boast,again,net,announce}:Common&{id:GameId
  return <div className="game-result">
   <div className={'medal '+(shades[medal-1]??'none')}><Medal/><span>{medal?medals[medal-1]+'!':'메달까지 조금만 더!'}</span></div>
   <strong>{score}<small>{unit}</small></strong>
-  <p>{fresh?'새로운 최고 기록이에요!':'최고 기록 '+best(id)+unit}</p>
+  <p>{fresh?'새로운 최고 기록이에요!':'최고 기록 '+best(id)+unit}{rank&&<b className="placed"> · 마을 {rank}위</b>}</p>
   {medal<3&&<p className="next">{medals[medal]}까지 {goals[medal]-score}{unit}</p>}
   <button className="cta" autoFocus onClick={again}><RotateCcw/> 다시 하기</button>
+  <button className="plain" onClick={showRanks}><Trophy/> 랭킹 보기</button>
   <button className="plain" disabled={told||!score} onClick={()=>{
     if(net.current?.talk(boast,''))tell(true);else announce('연결이 돌아오면 다시 보내 주세요.')
   }}><Megaphone/> {told?'근처에 자랑했어요':'근처 대화에 자랑하기'}</button>
@@ -64,13 +66,26 @@ const games:Record<GameId,Entry>={
    <p>누르면 점프, 공중에서 한 번 더 누르면 높이 뛰어요. 아기 양을 모을수록 점수가 커지고, 부딪히면 한 마리가 도망가요. 별 {starsForFever}개를 모으면 붉은 양으로 변신해요! 부엉이 밑으로는 뛰지 말고 지나가세요.</p>}
 }
 function Table({id,close,...rest}:Common&{id:GameId;close:()=>void}){
- const [step,setStep]=useState<'intro'|'play'|'end'>('intro'),[score,setScore]=useState(0)
+ const [step,setStep]=useState<'intro'|'play'|'end'|'ranks'>('intro'),[score,setScore]=useState(0)
  const {intro,Play:Stage,start,unit,goals,boast}=games[id],top=best(id),got=earned(goals,top)
  const begin=()=>{sound('begin');setStep('play')}
+ const net=rest.net,[ranks,setRanks]=useState(net.current?.ranks??null),[failed,fail]=useState(false)
+ useEffect(()=>{
+   const n=net.current
+   if(!n)return
+   n.onRanks=()=>{setRanks(n.ranks);fail(n.ranksFailed)}
+   n.askRanks()
+   const it=window.setInterval(()=>n.askRanks(),8000)
+   return ()=>{clearInterval(it);n.onRanks=undefined}
+ },[])
+ // An older record made in this browser counts too, so send the best one.
+ const finish=(n:number)=>{setScore(n);setStep('end');net.current?.leaveScore(id,Math.max(n,best(id)))}
  return <Dialog title={spots.find(s=>s.id===id)!.name} close={close}>
-  {step==='intro'&&<>{intro}<div className="goals">{goals.map((n,i)=><span key={n} className={shades[i]+(got>i?' got':'')}><Medal/>{n}{unit}</span>)}</div>{top>0&&<p>최고 기록 {top}{unit}</p>}<button className="cta" autoFocus onClick={begin}><Play/> {start}</button></>}
-  {step==='play'&&<Stage done={n=>{setScore(n);setStep('end')}}/>}
-  {step==='end'&&<Result {...rest} id={id} score={score} unit={unit} goals={goals} boast={boast(score)} again={begin}/>}
+  {step==='intro'&&<>{intro}<div className="goals">{goals.map((n,i)=><span key={n} className={shades[i]+(got>i?' got':'')}><Medal/>{n}{unit}</span>)}</div>{top>0&&<p>최고 기록 {top}{unit}</p>}<button className="cta" autoFocus onClick={begin}><Play/> {start}</button>
+   <button className="plain" onClick={()=>setStep('ranks')}><Trophy/> 랭킹 보기</button><p className="told">게임이 끝나면 최고 점수가 지금 이름으로 마을 랭킹에 올라가요.</p></>}
+  {step==='play'&&<Stage done={finish}/>}
+  {step==='end'&&<Result {...rest} id={id} score={score} unit={unit} goals={goals} boast={boast(score)} again={begin} rank={ranks?.[id].me?.[0]} showRanks={()=>setStep('ranks')}/>}
+  {step==='ranks'&&<><Ranking id={id} ranks={ranks} failed={failed}/><button className="cta" autoFocus onClick={begin}><Play/> {start}</button><button className="plain" onClick={()=>setStep('intro')}><ArrowLeft/> 게임 설명</button></>}
  </Dialog>
 }
 type Props=Common&{engine:RefObject<Game|null>;light:boolean;hidden:boolean;blocked:boolean;open:boolean;setOpen:(on:boolean)=>void}
@@ -79,9 +94,13 @@ export default function Minigames({net,engine,light,hidden,blocked,open,setOpen,
  const [thrown,count]=useState(0),[game,choose]=useState<GameId>('buns')
  const play=(id:GameId)=>{choose(id);setOpen(true)}
  useEffect(()=>{
+   let asked=0
    const it=window.setInterval(()=>{
      const p=net.current?.position
      if(p)setNear(nearSpot(p)?.id??null)
+     // The boards stand all over the village, so keep them fresh at a slow pace.
+     const n=net.current
+     if(n&&performance.now()-asked>(n.ranks?20000:3000)&&n.askRanks())asked=performance.now()
    },200)
    return ()=>clearInterval(it)
  },[])

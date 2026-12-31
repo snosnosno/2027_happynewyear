@@ -22,13 +22,30 @@ create table public.ny27_notes (
   flags int not null default 0
 );
 create index ny27_notes_newest on public.ny27_notes (created_at desc);
+-- The best score of each visitor in each minigame. The player is a hash of a
+-- random key kept in the visitor's browser. Hidden lines leave the ranking.
+create table public.ny27_scores (
+  game text not null check (game in ('clock','curling','buns','sled','hop')),
+  player text not null check (char_length(player) = 32),
+  name text not null check (char_length(name) <= 512),
+  score int not null check (score between 1 and 30000),
+  hidden boolean not null default false,
+  scored_at timestamptz not null default clock_timestamp(),
+  primary key (game, player)
+);
+create index ny27_scores_best on public.ny27_scores (game, score desc, scored_at);
+alter table public.ny27_scores enable row level security;
 alter table public.ny27_notes enable row level security;
 alter table public.ny27_hosts enable row level security;
 alter table public.ny27_reports enable row level security;
-revoke all on public.ny27_hosts, public.ny27_reports, public.ny27_notes from public, anon, authenticated;
+revoke all on public.ny27_hosts, public.ny27_reports, public.ny27_notes, public.ny27_scores from public, anon, authenticated;
 grant select,insert,update,delete on public.ny27_hosts to anon;
 grant insert on public.ny27_reports to anon;
 grant select, insert (id,name,body,color), update (flags) on public.ny27_notes to anon;
+grant select, insert (game,player,name,score), update (name,score,scored_at) on public.ny27_scores to anon;
+create policy ny27_scores_backend on public.ny27_scores to anon using (
+ (select encode(sha256(convert_to((select current_setting('request.headers',true))::jsonb->>'x-village-key','utf8')),'hex')='__VILLAGE_KEY_HASH__')
+);
 create policy ny27_notes_backend on public.ny27_notes to anon using (
  (select encode(sha256(convert_to((select current_setting('request.headers',true))::jsonb->>'x-village-key','utf8')),'hex')='__VILLAGE_KEY_HASH__')
 );

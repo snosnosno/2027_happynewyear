@@ -7,6 +7,7 @@ import { play,tickSound } from './fx'
 import { createEars } from './sound/ears'
 import { createSigns } from './games/signs'
 import { createBoard } from './board'
+import { createRankBoards } from './games/rankBoards'
 import { createSnow } from './games/snow'
 import type { VillageLink } from './link'
 import { actionKey,performer } from './actions'
@@ -28,7 +29,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const signal=controller.signal
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(63,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
- const book=createBoard(scene,net),signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
+ const book=createBoard(scene,net),ranks=createRankBoards(scene,net),signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
  const me=net.position
  const stick={x:0,z:0}
  const action=performer(me),listen=createEars(me,play)
@@ -311,7 +312,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced,flags.low?.6:quality);tickSound(sec);listen(net.players)
-    book.update(camera);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
+    book.update(camera);ranks.update(camera);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}
  }
@@ -335,7 +336,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    dispose(){
      controller.abort();ro.disconnect();cancelAnimationFrame(frame)
      models.forEach(remove);sheep.forEach(m=>{m.actor.dispose();scene.remove(m.shade)})
-     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();book.dispose();snow.dispose();village.dispose()
+     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();book.dispose();ranks.dispose();snow.dispose();village.dispose()
      renderer.dispose();canvas.remove()
    }
  }
