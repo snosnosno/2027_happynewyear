@@ -6,9 +6,10 @@ import Welcome,{firstVisit} from './Welcome'
 import {type Profile,type Message,places,midnight,catalogs,timeText,distance} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
+import Minigames from './games/Minigames'
 import './plaza.css'
 type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:boolean;toggle:()=>void;exit:()=>void}
-type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|null
+type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
   <section className="paper" role="dialog" aria-label={title}>
@@ -208,6 +209,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
   </>}
   {welcome&&ready&&!quiet&&<Welcome after={phase>=0} close={()=>setWelcome(false)}/>}
   {!welcome&&!chat&&<Credit/>}
+  <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
   {quiet&&<button className="circle corner" aria-label="소리" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
   {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}

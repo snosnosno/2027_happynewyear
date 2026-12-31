@@ -1,13 +1,16 @@
 import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
+import {inArena} from '../src/games/spots.js'
+import type {Hit,Throw} from '../src/games/rules.js'
 import {packPlayer,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 type Guest=Position & Profile & {id:string,team:string,follow:boolean}
 type Chat=Message & {team:string,x:number,z:number}
+type Snow={id:string,at:number}&({snow:'throw',body:Throw}|{snow:'hit',body:Hit})
 type Outgoing={id:string,from:string,encoded:string}
-type Peer={ws:WebSocket,compact:boolean,who:Guest,active:boolean,seen:number,chat:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
-type Host={players:Guest[],events:Chat[]}
+type Peer={ws:WebSocket,compact:boolean,who:Guest,active:boolean,seen:number,chat:number,toss:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+type Host={players:Guest[],events:(Chat|Snow)[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.writeHead(200,{'Content-Type':'application/json'})
@@ -22,7 +25,7 @@ server.on('upgrade',(req,socket,head)=>{
 })
 const peers=new Set<Peer>()
 const host=randomUUID()
-let other:Guest[]=[],pending:Chat[]=[]
+let other:Guest[]=[],pending:(Chat|Snow)[]=[]
 const inbox=new Map<string,Chat>()
 const reportedIdsLimit=200
 let flushTimer:ReturnType<typeof setTimeout>|undefined
@@ -81,13 +84,43 @@ function deliver(m:Chat){
   }
   flushTimer??=setTimeout(flushChats,38)
 }
+// Snowballs are short-lived events. The thrower draws the ball at once, the
+// struck player's browser reports the hit, and each throw counts only once.
+const throws=new Map<string,{from:string,at:number,used:boolean}>()
+const seenSnow=new Map<string,number>()
+let snowQueue:Snow[]=[],snowTimer:ReturnType<typeof setTimeout>|undefined
+function flushSnow(){
+  snowTimer=undefined
+  const queue=snowQueue
+  snowQueue=[]
+  for(const p of peers){
+    if(!p.active||!writable(p.ws))continue
+    const near=queue.filter(e=>Math.hypot(e.body.x-p.who.x,e.body.z-p.who.z)<34&&!(e.snow==='throw'&&p.blocked.has(e.body.from)))
+    if(near.length)send(p.ws,{t:'snow',throws:near.flatMap(e=>e.snow==='throw'?[e.body]:[]),hits:near.flatMap(e=>e.snow==='hit'?[e.body]:[])})
+  }
+}
+function deliverSnow(e:Snow){
+  const now=Date.now()
+  if(seenSnow.has(e.id)||now-e.at>2500)return false
+  if(seenSnow.size>400)for(const [id,at] of seenSnow)if(now-at>5000){seenSnow.delete(id);throws.delete(id)}
+  seenSnow.set(e.id,now)
+  if(e.snow==='throw')throws.set(e.id,{from:e.body.from,at:e.at,used:false})
+  else{const ball=throws.get(e.body.id);if(ball)ball.used=true}
+  snowQueue.push(e)
+  snowTimer??=setTimeout(flushSnow,45)
+  return true
+}
+function shareSnow(e:Snow){
+  // Skip the database when every player is on this instance.
+  if(deliverSnow(e)&&other.length&&pending.length<150)pending.push(e)
+}
 async function sync(){
   if(busy)return
   busy=true
   lastSync=Date.now()
   const all=Array.from(peers)
   const batch=all.filter(p=>p.active).concat(all.filter(p=>!p.active)).slice(0,200)
-  pending=pending.filter(m=>Date.now()-m.at<4500)
+  pending=pending.filter(m=>Date.now()-m.at<('snow' in m?1500:4500))
   try{
     const data:{seats:number,others:Host[]}=local?{seats:200,others:[]}:await (await db('rpc/ny27_exchange',{p_host:host,p_roster:batch.map(p=>p.who),p_events:pending})).json()
     other=data.others.flatMap(v=>v.players)
@@ -99,7 +132,7 @@ async function sync(){
       if(!ok)p.lastState=undefined
       p.active=ok
     }
-    for(const group of data.others)for(const msg of group.events)deliver(msg)
+    for(const group of data.others)for(const msg of group.events)if('snow' in msg)deliverSnow(msg);else deliver(msg)
     lastSuccess=Date.now()
   }catch(err){
     if(!peers.size)return
@@ -199,7 +232,7 @@ wss.on('connection',(ws:WebSocket)=>{
   if(!p){
    if(m.t!=='hello'||!validProfile(m.profile)||typeof m.code!=='string'||!/^[A-Z0-9]{8}$/.test(m.code))return ws.close(1008,'hello')
    const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),team:group(m.code),follow:m.follow===true}
-   p={ws,who,compact:m.compact===true,active:false,seen:now,chat:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   p={ws,who,compact:m.compact===true,active:false,seen:now,chat:0,toss:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now
@@ -229,6 +262,18 @@ wss.on('connection',(ws:WebSocket)=>{
     const event={id:randomUUID(),from:id,name,x,z,team,at:now,text,party:m.party===true}
     pending.push(event);deliver(event)
     lastSync=0
+  }
+  if(m.t==='toss'&&Number.isSafeInteger(m.n)&&m.n>0&&now-p.toss>=650&&inArena(p.who)){
+    p.toss=now
+    const {id:from,name,x,z}=p.who,id=from+':'+m.n
+    shareSnow({id,at:now,snow:'throw',body:{id,from,name,x,z,a:norm(m.a)%6.2832,at:now}})
+  }
+  if(m.t==='hit'&&typeof m.id==='string'&&inArena(p.who)){
+    const ball=throws.get(m.id)
+    if(ball&&!ball.used&&ball.from!==p.who.id&&now-ball.at<2500){
+      const {id:to,name,x,z}=p.who
+      shareSnow({id:'hit:'+m.id,at:now,snow:'hit',body:{id:m.id,by:ball.from,to,name,x,z}})
+    }
   }
   if(m.t==='report'&&p.delivered.has(m.id)&&now-p.report>=5000){
     const msg=inbox.get(m.id)

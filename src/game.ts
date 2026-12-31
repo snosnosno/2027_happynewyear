@@ -4,6 +4,8 @@ import { createVillage } from './village'
 import { createFestival } from './festival'
 import { midnight,spawn,lookKey,distance,type Profile } from './model'
 import { tickSound } from './fx'
+import { createSigns } from './games/signs'
+import { createSnow,type Snow } from './games/snow'
 import type { VillageLink } from './link'
 type Puppet=ReturnType<typeof createAvatar>
 type Model={avatar:Puppet;key:string;tag:HTMLDivElement;name:HTMLElement;message:HTMLElement;shadow:T.Mesh;near:boolean}
@@ -23,6 +25,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const signal=controller.signal
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.06,190)
  const village=createVillage(scene),fest=createFestival(scene,camera)
+ const signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,village.blocked)
  const me=net.position
  const stick={x:0,z:0}
  const pressed=new Set<string>()
@@ -263,11 +266,14 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec)
+    signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}
  }
  render(last)
  return {
+   snow:snow as Snow|null,
+   toss:()=>!flags.paused&&snow.toss(yaw),
    stick,jump,wave,stop,resize,
    photo:()=>new Promise<Blob|null>(resolve=>{take=resolve}),
    warp(x=spawn.x,z=spawn.z){
@@ -281,7 +287,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    dispose(){
      controller.abort();ro.disconnect();cancelAnimationFrame(frame)
      models.forEach(remove);sheep.forEach(m=>{m.actor.dispose();scene.remove(m.shade)})
-     map.dispose();mat.dispose();geo.dispose();fest.dispose();village.dispose()
+     map.dispose();mat.dispose();geo.dispose();fest.dispose();signs.dispose();snow.dispose();village.dispose()
      renderer.dispose();canvas.remove()
    }
  }

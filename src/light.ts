@@ -316,6 +316,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   }
   render(performance.now())
   return {
+    snow:null,toss:()=>false,
     stick,jump,wave,stop,warp,resize,
     photo:()=>new Promise<Blob|null>(resolve=>{
       const stamp=performance.now(),now=net.now()
