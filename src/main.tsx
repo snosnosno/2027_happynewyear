@@ -1,10 +1,10 @@
-import {lazy,Suspense,useState,useEffect,useRef} from 'react'
+import {lazy,Suspense,useState,useEffect,useRef,useSyncExternalStore} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowRight,ChevronRight,Volume2,VolumeX,UserRoundPlus,Users,Lock, X,Clock3} from 'lucide-react'
 import {opening} from './copy'
 import {initial,isRoom,midnight,roomLength,timeText,validCode,validProfile,type Profile} from './model'
 import {inviteCode} from './link'
-import {keepSound,play,setMood,setSound,type Choice} from './fx'
+import {beganSilent,keepSound,onSounding,play,setMood,setSound,sounding,type Choice} from './fx'
 import {countVisits} from './visits'
 import Credit from './Credit'
 import './style.css'
@@ -19,12 +19,14 @@ function saved(){
  }catch{}
  return {...initial,name:''}
 }
-const soundKey='village27.sound'
+const soundKey='village27.sound.2'
 // Sound is on until the visitor turns it off. The choice is kept in this browser.
 function savedSound():Choice{
  try{
-   const s=JSON.parse(localStorage.getItem(soundKey)||'null')
+   const s=JSON.parse(localStorage.getItem(soundKey)||'null'),old=JSON.parse(localStorage.getItem('village27.sound')||'null')
    if(typeof s?.music==='boolean'&&typeof s?.effects==='boolean')return s
+   // The first version could turn everything off on the tap meant to start it, so that state is not carried over.
+   if(old&&(old.music===true||old.effects===true))return {music:old.music===true,effects:old.effects===true}
  }catch{}
  return {music:true,effects:true}
 }
@@ -34,7 +36,7 @@ function App(){
  const after=left<=0
  useEffect(()=>{const i=setInterval(()=>setLeft(midnight-Date.now()),1000);return ()=>clearInterval(i)},[])
  const [mode,setMode]=useState<'start'|'wardrobe'|'village'>('start')
- const [sound,choose]=useState(savedSound),audible=sound.music||sound.effects
+ const [sound,choose]=useState(savedSound),wanted=sound.music||sound.effects,audible=useSyncExternalStore(onSounding,sounding)&&wanted
  const latest=useRef(sound);latest.current=sound
  const [invite,showInvite]=useState(false)
  const [team,setTeam]=useState(validCode(supplied)?supplied:'')
@@ -48,7 +50,8 @@ function App(){
  const change=(next:Choice)=>{
     setSound(next);choose(next);try{localStorage.setItem(soundKey,JSON.stringify(next))}catch{}
  }
- const toggle=()=>change({music:!audible,effects:!audible})
+ // The first tap on the speaker starts the sound. Only a tap made while it plays stops it.
+ const toggle=()=>wanted&&beganSilent()?setSound(sound):change({music:!wanted,effects:!wanted})
  useEffect(()=>keepSound(()=>latest.current),[])
  // The village picks its own songs. Everything before it shares the title song.
  useEffect(()=>{if(mode!=='village')setMood('title')},[mode])

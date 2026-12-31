@@ -19,6 +19,7 @@ function openMixer(): Desk {
   const ctx = new AudioContext()
   const m = buildMixer(ctx)
   const desk = { ...m, ctx, song: createMusic(m), wind: startWind(m), timer: 0 }
+  ctx.onstatechange = report
   // One bar is scheduled ahead, so a busy frame never leaves a gap.
   desk.timer = window.setInterval(() => {
     if (ctx.state !== 'running') return
@@ -47,24 +48,36 @@ function wildlife() {
   if (mood === 'plaza' && newYear && chance(5)) play('bleat', .3)
 }
 
+function dropMixer() {
+  const old = mixer
+  mixer = undefined
+  previous = undefined
+  if (!old) return
+  clearInterval(old.timer)
+  old.master.gain.setTargetAtTime(0, old.ctx.currentTime, .007)
+  setTimeout(() => {
+    if (old.ctx.state !== 'closed') void old.ctx.close().catch(() => {})
+  }, 60)
+  report()
+}
+
+// An iPhone with its silent switch on mutes web sound unless the page says it plays media.
+function session(type: 'auto' | 'playback') {
+  const audio = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  try { if (audio && audio.type !== type) audio.type = type } catch {}
+}
+
 /** Music and effects can be on separately. Call this from a tap or a key press to be allowed to start. */
 export function setSound(next: Choice) {
   choice = next
   if (!next.music && !next.effects) {
-    const old = mixer
-    mixer = undefined
-    previous = undefined
-    if (old) {
-      clearInterval(old.timer)
-      old.master.gain.setTargetAtTime(0, old.ctx.currentTime, .007)
-      setTimeout(() => {
-        if (old.ctx.state !== 'closed') void old.ctx.close().catch(() => {})
-      }, 60)
-    }
+    dropMixer()
+    session('auto')
     return
   }
   if (typeof AudioContext === 'undefined') return
   try {
+    session('playback')
     mixer ??= openMixer()
     tune(mixer)
     if (mixer.ctx.state !== 'running') void mixer.ctx.resume().catch(() => {})
@@ -79,22 +92,55 @@ export function setMood(next: Mood, after = false) {
   if (mixer) tune(mixer)
 }
 
+const watchers = new Set<() => void>()
+/** Whether sound is really coming out, not only wanted. */
+export const sounding = () => mixer?.ctx.state === 'running'
+export function onSounding(tell: () => void) {
+  watchers.add(tell)
+  return () => { watchers.delete(tell) }
+}
+const report = () => { for (const tell of watchers) tell() }
+
+let silentPress = true
+/** True when the press being handled began in silence, so it should start sound rather than stop it. */
+export const beganSilent = () => silentPress
+
 /** Starts sound on the first tap, and again after a call or a switch of tabs. */
 export function keepSound(read: () => Choice) {
+  let tries = 0, clock = -1, checked = 0
   const wake = () => {
     const want = read()
-    if ((want.music || want.effects) && !document.hidden && mixer?.ctx.state !== 'running') setSound(want)
+    if (!(want.music || want.effects) || document.hidden) return
+    const now = performance.now()
+    if (sounding() && now - checked > 1000) {
+      // After a phone call Safari can say "running" while its clock stands still.
+      const time = mixer!.ctx.currentTime
+      if (time === clock) dropMixer()
+      clock = time
+      checked = now
+    }
+    if (sounding()) { tries = 0; return }
+    // A context that ignores several taps will not come back. Build a new one.
+    if (mixer && ++tries > 6) { dropMixer(); tries = 0 }
+    setSound(want)
   }
+  const press = () => { silentPress = !sounding() }
+  const key = () => { press(); wake() }
   const visible = () => {
     // Nobody wants a village singing from a pocket.
     if (document.hidden) void mixer?.ctx.suspend().catch(() => {})
     else if (mixer) wake()
   }
-  const events = ['pointerup', 'keydown'] as const
+  // iPhones may refuse to start sound on pointerup alone, so touchend and click ask as well.
+  const events = ['pointerup', 'touchend', 'click'] as const
   for (const e of events) window.addEventListener(e, wake, true)
+  window.addEventListener('pointerdown', press, true)
+  window.addEventListener('keydown', key, true)
   document.addEventListener('visibilitychange', visible)
   return () => {
     for (const e of events) window.removeEventListener(e, wake, true)
+    window.removeEventListener('pointerdown', press, true)
+    window.removeEventListener('keydown', key, true)
     document.removeEventListener('visibilitychange', visible)
   }
 }

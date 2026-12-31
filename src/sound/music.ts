@@ -156,6 +156,8 @@ function playBar(m:Mixer,kit:Record<Drum,AudioBuffer>,song:Song,index:number,at:
    for(let b=from;b<beats;b+=.25)strike('clap',on(b),song.clap*(.6+1.1*(b-from)/(beats-from)))
  }
 }
+// Loud enough to follow on a phone speaker, with effects still on top.
+const loudness=1.25
 /** Plays whole bars ahead of time. A new mood starts at the next bar, so songs never collide. */
 export function createMusic(m:Mixer){
  const kit=drumKit(m)
@@ -167,7 +169,7 @@ export function createMusic(m:Mixer){
        // The village song keeps its place in the tune between places. Everything else starts from the top.
        const same=mood!=='hush'&&to!=='hush'&&songs[mood].bars===songs[to].bars
        if(!same)index=0
-       m.music.gain.cancelScheduledValues(t);m.music.gain.setTargetAtTime(to==='hush'?0:.75,t,to==='hush'?.35:.05)
+       m.music.gain.cancelScheduledValues(t);m.music.gain.setTargetAtTime(to==='hush'?0:loudness,t,to==='hush'?.35:.05)
        if(mood==='hush')next=0
        mood=to
      }
