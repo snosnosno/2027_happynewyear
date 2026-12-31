@@ -254,6 +254,12 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
    shadow.visible=root.visible=!hidden
    return !hidden
  }
+ // Puts the marker over a head, in screen terms. False when that is out of the picture.
+ function above(m:Model,act:number){
+    marker.copy(m.avatar.root.position);marker.y+=act===3?1.15:act===2?1.86:2.04
+    marker.project(camera)
+    return marker.z<1&&marker.z>=0&&Math.abs(marker.x)<=1.02
+ }
  function mark(m:Model,id:string,p:Profile,dist:number,act:number,friend=false){
     const tag=m.tag
     const msg=net.bubbles.get(id)
@@ -261,9 +267,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     const ours=!!active&&msg.party
     // A party message shows as far as the speaker is drawn.
     if(!flags.labels||!p.name||(dist>17&&!ours)||(!active&&dist>10&&!friend)){tag.hidden=true;return}
-    marker.copy(m.avatar.root.position);marker.y+=act===3?1.15:act===2?1.86:2.04
-    marker.project(camera)
-    if(marker.z>=1||marker.z<0||Math.abs(marker.x)>1.02){tag.hidden=true;return}
+    if(!above(m,act)){tag.hidden=true;return}
     const x=(marker.x*.5+.5)*width,y=(-marker.y*.5+.5)*height
     tag.hidden=false
     tag.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-100%)'
@@ -273,6 +277,32 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     if(m.message.textContent!==text)m.message.textContent=text
     tag.classList.toggle('ours',ours)
     if(ours&&m.message.dataset.party!==msg.tag){m.message.dataset.party=msg.tag;m.message.style.setProperty('--tone',msg.tone)}
+ }
+ // The picture is the drawn scene with everyone's name on it, also while the midnight show hides them on screen. The nearest are placed first.
+ function picture(done:(blob:Blob|null)=>void){
+    const out=document.createElement('canvas'),pen=out.getContext('2d')
+    if(!pen){canvas.toBlob(done,'image/png');return}
+    const k=Math.max(1,canvas.width/width)
+    out.width=Math.round(width*k);out.height=Math.round(height*k)
+    pen.drawImage(canvas,0,0,out.width,out.height)
+    pen.scale(k,k);pen.font='600 14px sans-serif';pen.textAlign='center';pen.textBaseline='middle'
+    const used:{x:number;y:number;w:number}[]=[]
+    const people=net.players.map(p=>({p,m:models.get(p.id),dist:distance(p,me)})).filter(v=>v.dist<=17).sort((a,b)=>a.dist-b.dist)
+    for(const {p,m} of [{p:{...net.profile,act:me.act,friend:false},m:models.get('me')},...people]){
+      if(!m||!p.name||!m.avatar.root.visible||!above(m,p.act))continue
+      const name=(p.friend?'★ ':'')+p.name,w=Math.min(166,pen.measureText(name).width)+24
+      const x=clamp((marker.x*.5+.5)*width,w/2+4,Math.max(w/2+4,width-w/2-4)),low=(-marker.y*.5+.5)*height-14
+      // Where people stand side by side, a name moves up to the next free row.
+      const y=[0,1,2,3,4].map(row=>low-row*30).find(y=>!used.some(u=>Math.abs(u.x-x)<(u.w+w)/2+2&&Math.abs(u.y-y)<29))
+      if(y===undefined||y<14||y>height-10)continue
+      used.push({x,y,w})
+      pen.fillStyle=m===models.get('me')?'#08695e':'#101c37df'
+      pen.beginPath()
+      if(pen.roundRect)pen.roundRect(x-w/2,y-14,w,28,14);else pen.rect(x-w/2,y-14,w,28)
+      pen.fill()
+      pen.fillStyle='#fff';pen.fillText(name,x,y+1,166)
+    }
+    out.toBlob(done,'image/png')
  }
  let last=performance.now(),begin=last
  function render(stamp:number){
@@ -337,7 +367,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced,flags.low?.6:quality);tickSound(sec);listen(net.players)
     book.update(camera);ranks.update(camera);post.update(camera,me);signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
-    if(take){canvas.toBlob(take,'image/png');take=null}
+    if(take){const done=take;take=null;picture(done)}
  }
  // Build every shader now. The first rocket must not freeze the countdown.
  renderer.compile(scene,camera)
