@@ -776,7 +776,9 @@ export function createVillage(scene: THREE.Scene) {
     }
     const offset=(now-MIDNIGHT)/1000
     const dim=Math.max(0,Math.min(1,offset+11,1-offset*.8))
-    const flash=offset>=0&&offset<26 ? Math.pow(.5+.5*Math.sin(offset*4.2),6)*.34:0
+    const flash=offset>=0&&offset<26 ? Math.pow(.5+.5*Math.sin(offset*4.2),6)*.34
+      // Each of the last five numbers lights the square, a little brighter every time.
+      :offset>=-5&&offset<0 ? Math.exp(-(offset-Math.floor(offset))*5)*(.2+.05*(5+Math.floor(offset))):0
     const pulse=.5+.5*Math.sin(time*4.6)
     ambient.intensity=2.04-.48*dim+flash
     bulb.color.setScalar(1-.69*dim)
