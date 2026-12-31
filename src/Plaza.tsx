@@ -222,7 +222,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <div className="map-area">
      {places.map((p,i)=><button key={i} style={{top:p.py+'%',left:p.px+'%'}} className={'subpill '+(current===i?'here':'')} onClick={()=>go(p.x,p.z)}><MapPin/>{p.name}</button>)}
     </div>
-    <p>장소를 누르면 바로 이동해요.</p>
+    <p>장소를 누르면 바로 이동해요. 장소마다 미니게임이 하나씩 있어요.</p>
   </Sheet>}
   {panel==='faces'&&<Sheet title="어떤 표정을 지을까요?" close={close}>
     <div className="faces">{catalogs[5].map((n,i)=><button aria-pressed={profile.face===i} key={i} onClick={()=>save({...profile,face:i})}><span style={{backgroundPosition:i%3*50+'% '+Math.floor(i/3)*100+'%'}}/>{n}</button>)}</div>

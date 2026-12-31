@@ -39,3 +39,57 @@ export function aimAt(me:{x:number;z:number},facing:number,targets:{x:number;z:n
  }
  return best
 }
+
+// Stop the hand at twelve. Within 3 degrees counts as exact.
+export const spins=[2.2,1.75,1.4,1.1,.85]
+export const offTwelve=(turns:number)=>{const f=((turns%1)+1)%1;return Math.min(f,1-f)*360}
+export const clockScore=(degrees:number)=>degrees<=3?100:Math.max(0,Math.round(100-(degrees-3)*2))
+
+// Curling, in sheet units: 300 wide, 420 long, the stone starts near the bottom.
+export const sheet={w:300,h:420,x:150,y:350,r:14,house:{x:150,y:96},rings:[22,48,76],points:[10,6,3],stones:5}
+export type Stone={x:number;y:number;vx:number;vy:number}
+export function shot(pullX:number,pullY:number){
+ const l=Math.hypot(pullX,pullY),power=Math.min(1,l/110)*430
+ return l<8?undefined:{vx:-pullX/l*power,vy:-pullY/l*power}
+}
+export function stonePoints(s:Stone){
+ const d=Math.hypot(s.x-sheet.house.x,s.y-sheet.house.y)
+ return sheet.points[sheet.rings.findIndex(r=>d<=r)]??0
+}
+// Moves every stone, bounces equal masses apart and drops those that left the ice.
+export function slide(stones:Stone[],dt:number){
+ let knocks=0
+ for(const s of stones){
+  const v=Math.hypot(s.vx,s.vy),next=Math.max(0,v-190*dt)
+  s.x+=s.vx*dt;s.y+=s.vy*dt
+  s.vx=v?s.vx*next/v:0;s.vy=v?s.vy*next/v:0
+ }
+ for(let i=0;i<stones.length;i++)for(let j=i+1;j<stones.length;j++){
+  const a=stones[i],b=stones[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01
+  if(d>=sheet.r*2)continue
+  const nx=dx/d,ny=dy/d,gap=(sheet.r*2-d)/2
+  a.x-=nx*gap;a.y-=ny*gap;b.x+=nx*gap;b.y+=ny*gap
+  const p=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny
+  if(p<=0)continue
+  a.vx-=p*nx*.95;a.vy-=p*ny*.95;b.vx+=p*nx*.95;b.vy+=p*ny*.95;knocks++
+ }
+ const kept=stones.filter(s=>s.x>-sheet.r&&s.x<sheet.w+sheet.r&&s.y>-sheet.r&&s.y<sheet.h+sheet.r)
+ return {stones:kept,knocks,moving:kept.some(s=>s.vx||s.vy)}
+}
+
+// Sledding: rows of trees with one open lane that never jumps out of reach.
+export const slope={w:300,h:400,sled:92,steer:430,gap:150}
+export const sledSpeed=(metres:number)=>Math.min(440,190+metres*.55)
+export function treeRow(lane:number,rng:()=>number){
+ const next=Math.max(48,Math.min(slope.w-48,lane+(rng()-.5)*200))
+ const trees:number[]=[]
+ for(let x=14+rng()*24;x<slope.w;x+=40+rng()*26)if(Math.abs(x-next)>48&&rng()<.8)trees.push(x)
+ return {lane:next,trees}
+}
+
+// Sheep hurdles. Time in the air is fixed, so spacing grows with speed.
+export const field={w:480,h:230,ground:190,sheep:90,fence:34}
+export const hopSpeed=(cleared:number)=>Math.min(440,215+cleared*7)
+export const hopHeight=(air:number)=>Math.max(0,560*air-900*air*air)
+export const hopTime=560/900
+export const fenceGap=(speed:number,rng:()=>number)=>speed*(1.02+rng()*.85)

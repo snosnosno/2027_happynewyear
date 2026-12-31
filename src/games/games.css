@@ -33,10 +33,16 @@
 .mold em{position:absolute;inset:0;display:grid;place-items:center;font:400 19px Jua;text-shadow:0 1px 4px #000,0 0 8px #000;pointer-events:none;animation:fade .8s ease forwards}
 .stages{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:6px 4px 16px}
 .stages .mold{padding:12px 4px 9px;font:400 16px Jua}
+.stage{display:block;width:100%;height:auto;margin-top:14px;border-radius:20px;touch-action:none;cursor:pointer}
+.stage.tall{width:auto;max-width:100%;height:min(60dvh,470px);margin:14px auto 0}
+.clock-face{display:block;width:100%;margin-top:8px;touch-action:none;font:400 23px Jua}
+.clock-face:active{transform:none}
+.clock-face svg{display:block;width:min(100%,46dvh);margin:0 auto 14px}
+.clock-face .good{color:var(--crimson)}
 .game-result{text-align:center}
 .game-result strong{font:600 72px/1 Fredoka;color:var(--crimson)}
 .game-result strong small{font:400 25px Jua;margin-left:5px;color:var(--ink)}
 .game .plain svg{width:21px;height:21px}
 @media(pointer:coarse){.plaza .game-start kbd,.plaza .toss kbd,.plaza .mold kbd{display:none}}
 @media(pointer:coarse),(max-width:880px){.game-start{bottom:calc(max(4vh,env(safe-area-inset-bottom) + 32px) + 226px);left:auto;right:4vw;transform:none;font-size:18px}.game-start:active{transform:scale(.96)}.toss{right:5vw}}
-@media(max-height:540px) and (orientation:landscape){.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}
+@media(max-height:540px) and (orientation:landscape){.stage{margin-top:6px;max-height:62dvh;width:auto;max-width:100%;margin-inline:auto}.stage.tall{height:66dvh;margin-top:6px}.clock-face svg{margin-bottom:4px}.toss{bottom:104px;width:74px;height:74px;font-size:13px}.game-start{bottom:112px;right:calc(5vw + 92px)}.paper.game{padding:14px 20px;width:min(560px,100%)}.paper.game h2{font-size:22px;margin-bottom:8px}.griddle{grid-template-columns:repeat(6,1fr)}}
