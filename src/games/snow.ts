@@ -1,7 +1,8 @@
 import * as T from 'three'
 import type {VillageLink} from '../link'
 import {distance,struck,throwing} from '../model'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
+import {loudness} from '../sound/ears'
 import {aimAt,ballAt,cooldown,flight,releaseAt,touches,type Throw,type Hit} from './rules'
 type Target={id:string;x:number;z:number}
 type Ball={e:Throw;mesh:T.Mesh;prev:{x:number;y:number;z:number};mine:boolean}
@@ -20,6 +21,7 @@ export function createSnow(scene:T.Scene,net:VillageLink,act:(id:number)=>void,r
  let cursor=0
  const matrix=new T.Matrix4()
  function burst(x:number,y:number,z:number){
+   play('splat',loudness(distance(me,{x,z})))
    for(let i=0;i<14;i++){
      const a=Math.random()*Math.PI*2,v=1+Math.random()*2.2
      state[cursor++%flakes]={x,y,z,vx:Math.cos(a)*v,vy:1+Math.random()*2.2,vz:Math.sin(a)*v,life:.7}
@@ -28,7 +30,7 @@ export function createSnow(scene:T.Scene,net:VillageLink,act:(id:number)=>void,r
  function launch(e:Throw,mine:boolean){
    if(balls.has(e.id))return
    const mesh=new T.Mesh(ballGeo,white);group.add(mesh)
-   balls.set(e.id,{e,mesh,prev:ballAt(e,0),mine})
+   balls.set(e.id,{e,mesh,prev:ballAt(e,0),mine});play('throw',loudness(distance(me,e)))
  }
  function drop(id:string){const b=balls.get(id);if(b){group.remove(b.mesh);balls.delete(id)}}
  const aim=()=>aimAt(me,view()+Math.PI,[...net.players,...residents()])

@@ -10,8 +10,10 @@ import Minigames from './games/Minigames'
 import {spots} from './games/spots'
 import {pin,wide,tall} from './mapView'
 import {arrivals} from './copy'
+import {play,setMood,type Choice} from './fx'
+import {moodAt,type Mood} from './sound/mood'
 import './plaza.css'
-type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:boolean;toggle:()=>void;exit:()=>void}
+type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:Choice;change:(c:Choice)=>void;toggleAll:()=>void;exit:()=>void}
 type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|'game'|null
 function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
  return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
@@ -21,7 +23,9 @@ function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,chil
   </section></div>
 }
 const statusLabel:Record<Connection,string>={joining:'접속 중',waiting:'입장 대기 중',offline:'다시 연결 중',slow:'연결 지연',live:''}
-export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
+export default function Plaza({profile,store,sound:choice,change,toggleAll,code,exit}:Props){
+ const {music,effects:sound}=choice,audible=music||sound
+ const toggle=()=>change({music,effects:!sound})
  const host=useRef<HTMLDivElement>(null),engine=useRef<Game|null>(null),net=useRef<VillageLink|null>(null)
  const [light,setLight]=useState(false)
  const [phase,setPhase]=useState(Date.now()-midnight)
@@ -45,13 +49,13 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const [welcome,setWelcome]=useState(firstVisit)
  const [ready,setReady]=useState(false)
  const announce=useCallback((s:string)=>{
-   clearTimeout(timer.current);setToast(s)
+   clearTimeout(timer.current);setToast(s);play('notice')
    timer.current=window.setTimeout(()=>setToast(''),3300)
  },[])
  useEffect(()=>{
    const n=new VillageLink(profile,code,{
      status:(s,n)=>setConn({s,n}),
-     chat:m=>setMsgs(old=>[...old.slice(-69),m]),
+     chat:m=>{play(m.from===n.id?'send':'receive');setMsgs(old=>[...old.slice(-69),m])},
      notice:announce
    })
    net.current=n
@@ -94,6 +98,9 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const showing=phase>=0&&phase<30000
  const quiet=(countdown||showing)&&!free
  useEffect(()=>{if(countdown||showing)setWelcome(false)},[countdown,showing])
+ const last=useRef<Mood>('plaza')
+ const mood=last.current=moodAt(phase,current,panel==='game',last.current),after=phase>=0
+ useEffect(()=>setMood(mood,after),[mood,after])
  const blocked=!!(panel||photo||chat||welcome)
  flags.current.paused=blocked||conn.s==='waiting'
  flags.current.reduced=reduced
@@ -136,7 +143,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  // Greet the visitor once at each place, when nothing else is on screen.
  useEffect(()=>{
    if(current<0||blocked||quiet||visited.current.has(current))return
-   visited.current.add(current);arrive(current);showHint(false)
+   visited.current.add(current);arrive(current);play('arrive');showHint(false)
  },[current,blocked,quiet])
  useEffect(()=>{
    if(arrived<0)return
@@ -150,6 +157,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const save=(p:Profile)=>{store(p);net.current?.edit(p);setPanel(null)}
  const close=()=>setPanel(null)
  const snap=async()=>{
+   play('shutter')
    const b=await engine.current?.photo()
    if(b)setPhoto(URL.createObjectURL(b));else announce('사진을 저장하지 못했어요.')
  }
@@ -195,7 +203,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
    <button className="zone" onClick={()=>setPanel('map')} aria-label="마을 지도"><span><MapIcon/></span><div>{places[current]?.name??'마을 골목길'}<small className={conn.s}><i/>{conn.s==='live'?'마을에 '+conn.n+'명':statusLabel[conn.s]}</small></div></button>
    <div className="corner">
      <button aria-label="친구 초대" className="circle" onClick={()=>setPanel('party')}><Users/></button>
-     <button aria-label={sound?'소리 끄기':'소리 켜기'} className="circle" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>
+     <button aria-label={audible?'소리 끄기':'소리 켜기'} className="circle" onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
@@ -233,7 +241,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
   {!welcome&&!chat&&<Credit/>}
   {arrived>=0&&!blocked&&!quiet&&!toast&&<div className="arrival" role="status" key={arrived}><strong>{places[arrived].name}</strong>{arrivals[arrived](phase>=0)}</div>}
   <Minigames net={net} engine={engine} light={light} hidden={quiet} blocked={blocked} open={panel==='game'} setOpen={on=>setPanel(on?'game':null)} announce={announce}/>
-  {quiet&&<button className="circle corner" aria-label="소리" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>}
+  {quiet&&<button className="circle corner" aria-label={audible?'소리 끄기':'소리 켜기'} onClick={toggleAll}>{audible?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
   {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
   {panel==='wardrobe'&&<Wardrobe initial={profile} editing onBack={close} onSave={save}/>}
@@ -255,6 +263,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     {friends.map(p=><div className="setting" key={p.id}><bdi>{p.name}</bdi><button disabled={!p.follow} onClick={()=>go(p.x+.88,p.z)}>친구에게 가기</button></div>)}
   </Sheet>}
   {panel==='settings'&&<Sheet title="마을 설정" close={close}>
+    <label className="setting">배경음악<input type="checkbox" checked={music} onChange={()=>change({music:!music,effects:sound})}/></label>
     <label className="setting">효과음<input type="checkbox" checked={sound} onChange={toggle}/></label>
     <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
     <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>

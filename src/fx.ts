@@ -1,36 +1,62 @@
 import { eachShell, random } from './festivalTiming'
+import { buildMixer, envelope, type Mixer } from './sound/mixer'
+import { createMusic } from './sound/music'
+import { effects, startWind, type Effect } from './sound/effects'
+import { placeMoods, type Mood } from './sound/mood'
 
-// Sound is strictly opt-in. No device or system volume changes and no
-// remote samples. All events share the visual show's clock, even on replay.
-type Mixer = { ctx: AudioContext; output: GainNode; noise: AudioBuffer }
-let mixer: Mixer | undefined
+// Browsers stay silent until the visitor first touches the page. No device or
+// system volume changes. All events share the visual show's clock, even on replay.
+export type Choice = { music: boolean; effects: boolean }
+type Desk = Mixer & { ctx: AudioContext; song: ReturnType<typeof createMusic>; wind: (to: number) => void; timer: number }
+let mixer: Desk | undefined
 let previous: number | undefined
+let choice: Choice = { music: false, effects: false }
+let mood: Mood = 'title'
+let newYear = false
+const recent = new Map<Effect, number>()
 
-function openMixer(): Mixer {
+function openMixer(): Desk {
   const ctx = new AudioContext()
-  const output = ctx.createGain()
-  output.gain.value = 0.50
-  const limiter = ctx.createDynamicsCompressor()
-  limiter.threshold.value = -8
-  limiter.knee.value = 6
-  limiter.ratio.value = 10
-  limiter.attack.value = .003
-  limiter.release.value = .19
-  output.connect(limiter).connect(ctx.destination)
-  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2.2), ctx.sampleRate)
-  const samples = noise.getChannelData(0)
-  const rng = random(600)
-  for (let i = 0; i < samples.length; i++) samples[i] = 2 * rng() - 1
-  return { ctx, output, noise }
+  const m = buildMixer(ctx)
+  const desk = { ...m, ctx, song: createMusic(m), wind: startWind(m), timer: 0 }
+  // One bar is scheduled ahead, so a busy frame never leaves a gap.
+  desk.timer = window.setInterval(() => {
+    if (ctx.state !== 'running') return
+    if (choice.music) desk.song.fill(ctx.currentTime + .45)
+    if (choice.effects) wildlife()
+  }, 120)
+  return desk
 }
 
-export function enableSound(on: boolean) {
-  if (!on) {
+const outdoors = () => placeMoods.includes(mood)
+function tune(m: Desk) {
+  // After midnight every song moves up a tone.
+  m.song.set(choice.music ? mood : 'hush', newYear ? 2 : 0)
+  m.output.gain.setTargetAtTime(choice.effects ? 1 : 0, m.ctx.currentTime, .02)
+  m.wind(outdoors() ? 1 : mood === 'eve' ? .6 : 0)
+}
+
+// Small sounds of each place, a few times a minute and never on a beat.
+function wildlife() {
+  if (!outdoors()) return
+  const chance = (perMinute: number) => Math.random() < perMinute * .12 / 60
+  if (mood === 'market') { if (chance(26)) play('crackle', .8); if (chance(5)) play('sizzle', .4) }
+  if (mood === 'hill' && chance(7)) play('chimes')
+  if (mood === 'rink' && chance(5)) play('creak')
+  if (mood === 'meadow') { if (newYear) { if (chance(14)) play('bleat', .5) } else if (chance(8)) play('snore') }
+  if (mood === 'plaza' && newYear && chance(5)) play('bleat', .3)
+}
+
+/** Music and effects can be on separately. Call this from a tap or a key press to be allowed to start. */
+export function setSound(next: Choice) {
+  choice = next
+  if (!next.music && !next.effects) {
     const old = mixer
     mixer = undefined
     previous = undefined
     if (old) {
-      old.output.gain.setTargetAtTime(0, old.ctx.currentTime, .007)
+      clearInterval(old.timer)
+      old.master.gain.setTargetAtTime(0, old.ctx.currentTime, .007)
       setTimeout(() => {
         if (old.ctx.state !== 'closed') void old.ctx.close().catch(() => {})
       }, 60)
@@ -40,19 +66,47 @@ export function enableSound(on: boolean) {
   if (typeof AudioContext === 'undefined') return
   try {
     mixer ??= openMixer()
+    tune(mixer)
     if (mixer.ctx.state !== 'running') void mixer.ctx.resume().catch(() => {})
   } catch {
     // WebAudio can be unavailable in a restricted embedded browser.
   }
 }
 
-function envelope(m: Mixer, at: number, volume: number, duration: number) {
-  const gain = m.ctx.createGain()
-  gain.gain.setValueAtTime(.00001, at)
-  gain.gain.linearRampToValueAtTime(volume, at + .006)
-  gain.gain.exponentialRampToValueAtTime(.00001, at + duration)
-  gain.connect(m.output)
-  return gain
+export function setMood(next: Mood, after = false) {
+  mood = next
+  newYear = after
+  if (mixer) tune(mixer)
+}
+
+/** Starts sound on the first tap, and again after a call or a switch of tabs. */
+export function keepSound(read: () => Choice) {
+  const wake = () => {
+    const want = read()
+    if ((want.music || want.effects) && !document.hidden && mixer?.ctx.state !== 'running') setSound(want)
+  }
+  const visible = () => {
+    // Nobody wants a village singing from a pocket.
+    if (document.hidden) void mixer?.ctx.suspend().catch(() => {})
+    else if (mixer) wake()
+  }
+  const events = ['pointerup', 'keydown'] as const
+  for (const e of events) window.addEventListener(e, wake, true)
+  document.addEventListener('visibilitychange', visible)
+  return () => {
+    for (const e of events) window.removeEventListener(e, wake, true)
+    document.removeEventListener('visibilitychange', visible)
+  }
+}
+
+export function play(name: Effect, volume = 1) {
+  const m = mixer
+  if (!m || !choice.effects || volume < .02 || m.ctx.state !== 'running') return
+  const stamp = performance.now()
+  // A crowd doing the same thing at once stays one sound, not a roar.
+  if (stamp - (recent.get(name) ?? -99) < 35) return
+  recent.set(name, stamp)
+  effects[name](m, m.ctx.currentTime + .005, Math.min(1.2, volume))
 }
 
 function peal(m: Mixer, midnight: boolean) {
@@ -107,7 +161,7 @@ function burst(m: Mixer, id: number) {
 const ladder = [0, 2, 4, 7, 9, 12, 14, 16, 19]
 export function chime(good: boolean, streak = 0) {
   const m = mixer
-  if (!m || m.ctx.state !== 'running') return
+  if (!m || !choice.effects || m.ctx.state !== 'running') return
   const t = m.ctx.currentTime + .005
   const lift = good ? 2 ** (ladder[Math.max(0, Math.min(ladder.length - 1, Math.floor(streak)))] / 12) : 1
   const osc = m.ctx.createOscillator()
@@ -124,7 +178,7 @@ export function tickSound(secondsFromMidnight: number) {
   const t = secondsFromMidnight
   const prev = previous
   previous = t
-  if (m.ctx.state !== 'running') return
+  if (m.ctx.state !== 'running' || !choice.effects) return
   // On a background-tab wake-up skip stale events instead of playing a pile
   // of missed fireworks. A backwards clock jump starts a fresh rehearsal.
   const start = prev === undefined || t < prev || t - prev > .65 ? t - .04 : prev

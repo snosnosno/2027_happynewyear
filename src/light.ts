@@ -1,6 +1,7 @@
 import type { Game } from './game'
 import type { VillageLink } from './link'
-import { tickSound } from './fx'
+import { play, tickSound } from './fx'
+import { createEars } from './sound/ears'
 import { eachShell, life, random } from './festivalTiming'
 import { actions, catalogs, distance, midnight, places, spawn, type Player } from './model'
 import { pin, unpin, wide } from './mapView'
@@ -65,7 +66,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   let target:Point|null=null
   const keys=new Set<string>()
   const stick={x:0,z:0}
-  const action=performer(me)
+  const action=performer(me),listen=createEars(me,play)
   const show=(now:number)=>now>=midnight&&now<midnight+30000&&!flags.free
   function resize(){
     w=Math.max(1,el.clientWidth);h=Math.max(1,el.clientHeight)
@@ -303,7 +304,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
     const now=net.now()
     move(stamp,dt)
     if(stamp>=nextStatus){updateStatus(now);nextStatus=stamp+2400}
-    tickSound((now-midnight)/1000)
+    tickSound((now-midnight)/1000);listen(net.players)
     paint(stamp,now)
   }
   render(performance.now())

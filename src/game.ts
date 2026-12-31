@@ -3,7 +3,8 @@ import { createAvatar,createSheep } from './avatar'
 import { createVillage } from './village'
 import { createFestival } from './festival'
 import { midnight,spawn,lookKey,distance,type Profile } from './model'
-import { tickSound } from './fx'
+import { play,tickSound } from './fx'
+import { createEars } from './sound/ears'
 import { createSigns } from './games/signs'
 import { createSnow } from './games/snow'
 import type { VillageLink } from './link'
@@ -29,7 +30,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  const signs=createSigns(scene,village.blocked),snow=createSnow(scene,net,act,cast)
  const me=net.position
  const stick={x:0,z:0}
- const action=performer(me)
+ const action=performer(me),listen=createEars(me,play)
  const pressed=new Set<string>()
  let width=0,height=0,portrait=false,zoom=1,quality=1
  let yaw=0,pitch=.1,reach=0,hop=0,vy=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
@@ -292,7 +293,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       m.shadow.position.set(root.position.x,.04,root.position.z);inView(root,m.shadow);m.tag.hidden=true
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
-    herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec)
+    herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec);listen(net.players)
     signs.update(t,flags.labels,flags.reduced);snow.update(dt)
     renderer.render(scene,camera)
     if(take){canvas.toBlob(take,'image/png');take=null}

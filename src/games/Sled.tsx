@@ -1,12 +1,12 @@
 import {useRef,useState} from 'react'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
 import {flightTime,newSled,sledMetres,slope,stepSled} from './runs'
 import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
 const {w,h,sled}=slope
 export default function Sled({done}:{done:(n:number)=>void}){
  const [shown,show]=useState(0)
- const g=useRef({s:newSled(),juice:createJuice(),lean:0,finger:null as number|null,keys:{l:false,r:false},end:0,ended:false,mark:0}).current
+ const g=useRef({s:newSled(),juice:createJuice(),lean:0,finger:null as number|null,keys:{l:false,r:false},end:0,ended:false,mark:0,swish:0}).current
  useKeys(code=>{
    if(code==='ArrowLeft'||code==='KeyA'){g.keys.l=true;return true}
    if(code==='ArrowRight'||code==='KeyD'){g.keys.r=true;return true}
@@ -24,14 +24,16 @@ export default function Sled({done}:{done:(n:number)=>void}){
        if(e.kind==='star'){chime(true,s.combo-1);juice.burst(e.x,e.y,'#ffc12e',9);juice.say(e.x,e.y+34,'+'+e.points+'m','#ffe28a',18)}
        if(e.kind==='near'){chime(true,s.combo-1);juice.say(e.x,sled+42,'아슬아슬! +'+e.points+'m','#9ff0d0',19)}
        if(e.kind==='fly'){chime(true,s.combo-1);juice.say(e.x,sled+46,'나무 위로! +'+e.points+'m','#bfe0ff',19)}
-       if(e.kind==='ramp'){chime(true,5);juice.burst(e.x,e.y,'#fff',14,150);juice.say(w/2,h*.62,'날아라!','#fff',30)}
-       if(e.kind==='land'){juice.hit(4);juice.burst(e.x,e.y,'#fff',12,110)}
+       if(e.kind==='ramp'){play('lift');juice.burst(e.x,e.y,'#fff',14,150);juice.say(w/2,h*.62,'날아라!','#fff',30)}
+       if(e.kind==='land'){play('land');juice.hit(4);juice.burst(e.x,e.y,'#fff',12,110)}
        if(e.kind==='shield'){chime(true,6);juice.burst(e.x,e.y,'#ffb27a',12);juice.say(e.x,sled+42,'따뜻한 코코아! 한 번 버텨요','#ffd2ad',18)}
-       if(e.kind==='hurt'){chime(false);juice.hit(9);juice.burst(e.x,e.y,'#1c6350',18,190);juice.say(w/2,h*.6,'휴, 코코아 덕분에 살았어요','#ffd2ad',20)}
-       if(e.kind==='over'){g.end=1.1;chime(false);juice.hit(12);juice.burst(e.x,e.y,'#fff',26,210);juice.say(w/2,h/2,'쿵!','#fff',36)}
+       if(e.kind==='hurt'){play('smash');juice.hit(9);juice.burst(e.x,e.y,'#1c6350',18,190);juice.say(w/2,h*.6,'휴, 코코아 덕분에 살았어요','#ffd2ad',20)}
+       if(e.kind==='over'){g.end=1.1;play('crash');juice.hit(12);juice.burst(e.x,e.y,'#fff',26,210);juice.say(w/2,h/2,'쿵!','#fff',36)}
      }
      g.lean+=(Math.max(-1,Math.min(1,(s.x-was)/(step||1)))*.35-g.lean)*Math.min(1,dt*5)
    }
+   // Runners hiss on the snow, louder in a turn.
+   if(!s.over&&!s.air&&(g.swish-=dt)<=0){g.swish=.24;play('swish',.5+Math.min(.6,Math.abs(g.lean)*2))}
    const metres=sledMetres(s)
    if(metres!==shown)show(metres)
    if(Math.floor(metres/250)>g.mark){g.mark=Math.floor(metres/250);chime(true,7);juice.say(w/2,h*.42,g.mark*250+'m 돌파!','#ffe28a',29)}

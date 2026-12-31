@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {chime} from '../fx'
+import {chime,play} from '../fx'
 import {ice,sheet,shot,slide,stonePoints,swept,type Stone} from './rules'
 import {createJuice,star} from './juice'
 import {dot,local,useKeys,useStage} from './stage'
@@ -18,10 +18,10 @@ export default function Curling({done}:{done:(n:number)=>void}){
  const release=(px:number,py:number)=>{
    const v=shot(px,py)
    if(!v||!g.next||v.vy>=0)return
-   g.mine={...g.next,...v};g.stones.push(g.mine);g.next=null;g.moving=true;g.thrown++;g.sweep=0
+   g.mine={...g.next,...v};g.stones.push(g.mine);g.next=null;g.moving=true;g.thrown++;g.sweep=0;play('glide')
    setLeft(sheet.stones-g.thrown);setMoving(true)
  }
- const sweep=()=>{if(g.moving&&!g.over){g.sweep=.32;g.brush++;chime(true,0);const m=g.mine;if(m)g.juice.burst(m.x,m.y-r-6,'#fff',5,60)}}
+ const sweep=()=>{if(g.moving&&!g.over){g.sweep=.32;g.brush++;play('brush');const m=g.mine;if(m)g.juice.burst(m.x,m.y-r-6,'#fff',5,60)}}
  // The keyboard aims with the arrows and throws, then sweeps, with space.
  const keyPull=()=>({x:Math.sin(g.aim)*110*g.force,y:Math.cos(g.aim)*110*g.force})
  useKeys((code,repeat)=>{
@@ -38,7 +38,7 @@ export default function Curling({done}:{done:(n:number)=>void}){
      for(let i=0;i<4&&g.moving;i++){
        const before=g.stones,s=slide(g.stones,dt/4,g.sweep?swept:ice)
        g.stones=s.stones;g.moving=s.moving
-       if(s.knocks){chime(false);juice.hit(5)}
+       if(s.knocks){play('knock');juice.hit(5)}
        for(const gone of before.filter(q=>q.guard&&!s.stones.includes(q))){
          g.bonus+=curlingBonus.guard;chime(true,4);juice.say(gone.x,gone.y,'밀어내기! +'+curlingBonus.guard,'#bfe0ff',20)
        }
